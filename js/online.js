@@ -7,7 +7,7 @@
 DD.Online = {
   cfg: null, sb: null, user: null, profile: null, ready: false, failed: false,
   boardDay: null, editingName: false,
-  LIB: 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js',
+  LIB: 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js',
   PROVIDERS: { 'custom:discord': 'Discord', discord: 'Discord', github: 'GitHub', google: 'Google' },
   UNSENT: 'nfz-unsent',
 
@@ -152,7 +152,8 @@ DD.Online = {
   // ---------- bits of other screens ----------
   startHTML() { return this.on ? `<div id="startOnline" class="online-row">${this.startInner()}</div>` : ''; },
   startInner() {
-    const who = this.user ? `Signed in as <b>${this.esc(this.name())}</b>` : (this.sb ? '<button class="linkish" data-act="signin">Sign in with Discord</button> to post daily runs' : '');
+    const who = this.user ? `Signed in as <b>${this.esc(this.name())}</b>` : this.sb ? '<button class="linkish" data-act="signin">Sign in with Discord</button> to post daily runs'
+      : this.failed ? "sign-in couldn't load right now" : 'connecting…';
     return `<button class="linkish" data-act="board">Today's leaderboard</button>${who ? ' · ' + who : ''}`;
   },
   recapHTML(g) { return this.on && g.daily ? `<p id="runUpload" class="upload-line">${this.uploadInner(g)}</p>` : ''; },
