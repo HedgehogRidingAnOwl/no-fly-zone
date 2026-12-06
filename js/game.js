@@ -530,9 +530,11 @@ DD.Game = class {
         sw.escort = groups.splice(i, 1)[0];
       }
     }
-    for (let i = 0; i < bosses; i++) {
-      groups.splice(Math.floor(groups.length / 2), 0, { type: 'hivemother', n: 1 });
-      counts.hivemother = (counts.hivemother || 0) + 1;
+    // Boss waves: the first one brings a Shepherd (mini-boss), later ones bring Hivemothers (two at wave 20, three at 30...)
+    const bossType = bosses === 1 ? 'shepherd' : 'hivemother', bossN = bosses;
+    for (let i = 0; i < (bosses ? bossN : 0); i++) {
+      groups.splice(Math.floor(groups.length / 2), 0, { type: bossType, n: 1 });
+      counts[bossType] = (counts[bossType] || 0) + 1;
     }
     return (this.planCache[w] = { theme, groups, counts });
   }
@@ -871,7 +873,7 @@ DD.Game = class {
         }
       }
       this.explode(d.x, d.y, d.def.boss ? 50 : 10);
-      if (d.def.boss) this.log('Hivemother down!', 'good');
+      if (d.def.boss || (d.def.miniBoss && this.wave === DD.CONFIG.bossEvery)) this.log(`${d.def.name} down!`, 'good');
     }
   }
 
@@ -976,7 +978,7 @@ DD.Game = class {
     if (this.phase === 'over' || this.phase === 'choice') return;
 
     this.time += dt;
-    for (const k in this.supportCd) this.supportCd[k] = Math.max(0, this.supportCd[k] - dt);
+    if (this.phase === 'wave') for (const k in this.supportCd) this.supportCd[k] = Math.max(0, this.supportCd[k] - dt); // cooldowns pause between waves
 
     if (this.phase === 'build') {
       if (this.buildTimer !== null) {

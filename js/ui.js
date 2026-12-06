@@ -720,7 +720,7 @@ DD.UI = class {
         <li><b>Wave:</b> drones spawn anywhere along the red edge. Towers fire on their own. Use supports when things get tight. You can still build mid-wave.</li>
         <li><b>Payout:</b> ${C.waveIncomeBase} + ${C.waveIncomePerWave} x wave funds, plus site bonuses. Towers fully repair.</li>
         <li><b>Choices:</b> you pick a commander at the start. Then every ${C.choiceEvery} waves you pick a doctrine card, choose which enemy escalation you face, and answer an event. See Run choices.</li>
-        <li><b>Boss:</b> every ${C.bossEvery}th wave brings Hivemothers, one more each time.</li>
+        <li><b>Boss:</b> wave ${C.bossEvery} brings a Shepherd mini-boss. After that, every ${C.bossEvery}th wave brings Hivemothers: two at wave ${C.bossEvery * 2}, then one more each time.</li>
         <li><b>Second front:</b> from wave ${C.secondEdgeWave}, every other group of drones comes from a second edge. It glows faintly a few waves before it opens.</li>
         <li><b>Tough calls:</b> between waves you can click a site to evacuate it, conscript its workers, or dismantle it for funds.</li>
         <li><b>Seeds:</b> the same seed and the same choices give the same run. Play the daily run, or share your seed from the Intel panel.</li>
@@ -798,9 +798,10 @@ DD.UI = class {
       mule: 'Goes for strategic sites, preferring connected ones. Plans a route around your tower coverage, then hovers and bombs.',
       termite: 'Cuts the road hex that would cut off the most towers and sites. Hovers for 2s to do it.',
       sledge: 'Heavily armored siege drone that goes after your logistics. Hunts support towers first (Engineer Posts, Overseer FCRs, Field Depots), then the road that would cut off the most, then strategic sites. Hovers and bombs every 1.5s, and one bomb wrecks a road hex. Bring heavy guns or lasers.',
+      shepherd: 'Mini-boss. The boss of wave 10, and from wave 12 an occasional regular in swarm waves. Flies at your healthiest civilian site, launching 2 Hornets every 7 seconds. Much less armored than a Hivemother.',
       hivemother: 'Boss. Flies slowly at your healthiest civilian site, launching 4 Hornets every 6 seconds.',
     };
-    const cards = Object.entries(DD.DRONES).map(([k, d]) => `<section class="man-card"><div class="man-card-head"><span class="dot" style="background:${d.color}"></span><b>${d.name}</b><span class="muted">${d.role}</span><span class="cost">${d.boss ? 'Boss' : 'From wave ' + d.unlock}</span></div>
+    const cards = Object.entries(DD.DRONES).map(([k, d]) => `<section class="man-card"><div class="man-card-head"><span class="dot" style="background:${d.color}"></span><b>${d.name}</b><span class="muted">${d.role}</span><span class="cost">${d.boss ? 'Boss' : d.miniBoss ? `Wave ${DD.CONFIG.bossEvery} boss, then from wave ${d.unlock}` : 'From wave ' + d.unlock}</span></div>
       <div class="drone-stats"><span>${d.frame === 'rotor' ? 'Rotorcraft' : 'Fixed-wing'}, ${d.size}</span><span>Speed <b>${d.speed}</b></span><span>HP <b>${d.hp}</b></span><span>Evasion <b>${Math.round(d.evasion * 100)}%</b></span>${d.armor ? `<span>Armor <b>${d.armor}</b></span>` : ''}<span>Damage <b>${d.dmg || 'none'}</b></span><span>Bounty <b>${d.bounty}</b></span></div>
       <p>${how[k] || ''}</p></section>`).join('');
     return `<p class="lead"><b>Armor</b> comes off every bullet, shell and missile hit (never more than ${Math.round((1 - DD.CONFIG.armorMinShare) * 100)}% of it), so fast small-caliber guns struggle against armored drones. Lasers and flak clouds ignore armor.</p>

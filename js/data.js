@@ -275,17 +275,18 @@ DD.DRONES = {
   mule:     { name: 'Mule',     role: 'Heavy hexacopter',    frame: 'rotor', size: 'heavy',  speed: 0.7, hp: 220,  evasion: 0.1,  dmg: 20,  bounty: 24,  cost: 25, unlock: 6, ai: 'bomber',  color: '#d65cff', bombEvery: 2, armor: 5 },
   termite:  { name: 'Termite',  role: 'Sapper (cuts roads)', frame: 'rotor', size: 'small',  speed: 1.4, hp: 60,   evasion: 0.3,  dmg: 15,  bounty: 14,  cost: 12, unlock: 8, ai: 'sapper',  color: '#c8ff5a', max: 3, cutTime: 2 },
   sledge:   { name: 'Sledge',   role: 'Siege hexacopter',    frame: 'rotor', size: 'heavy',  speed: 0.55, hp: 1100, evasion: 0,   dmg: 90,  bounty: 100, cost: 80, unlock: 18, ai: 'siege',   color: '#ff9a3c', bombEvery: 1.5, armor: 7, max: 2 },
+  shepherd: { name: 'Shepherd', role: 'Swarm controller (mini-boss)', frame: 'fixed', size: 'heavy', speed: 0.6, hp: 900, evasion: 0, dmg: 150, bounty: 90, cost: 45, unlock: 12, ai: 'carrier', color: '#ff7a59', turn: 0.6, miniBoss: true, launchEvery: 7, launchCount: 2, armor: 4, max: 2 },
   hivemother:{ name: 'Hivemother', role: 'Carrier (boss)',   frame: 'fixed', size: 'heavy',  speed: 0.5, hp: 2500, evasion: 0,    dmg: 300, bounty: 240, cost: 0,  unlock: 99, ai: 'carrier', color: '#ff2e2e', turn: 0.5, boss: true, launchEvery: 6, launchCount: 4, armor: 8 },
 };
 
 // Wave themes skew which drones a wave buys. Weights per drone type.
 DD.THEMES = {
-  Swarm:  { hornet: 9, kestrel: 1, lance: 1, mimic: 1, watcher: 0.5, mule: 0.5, termite: 0.5 },
+  Swarm:  { shepherd: 0.6, hornet: 9, kestrel: 1, lance: 1, mimic: 1, watcher: 0.5, mule: 0.5, termite: 0.5 },
   Strike: { hornet: 1, lance: 7, mimic: 2, kestrel: 1, watcher: 0.5, mule: 1, termite: 0.5 },
   Hunter: { hornet: 1, kestrel: 7, watcher: 1.5, lance: 1, mule: 1, termite: 1 },
   Armored: { hornet: 1, lance: 4, mule: 6, kestrel: 1, termite: 1, sledge: 1.5 },
   Siege:  { hornet: 3, lance: 1, mule: 3, termite: 3, sledge: 2 },
-  Mixed:  { hornet: 3, kestrel: 2, lance: 2, mimic: 1, watcher: 1, mule: 1.5, termite: 1, sledge: 0.5 },
+  Mixed:  { shepherd: 0.4, hornet: 3, kestrel: 2, lance: 2, mimic: 1, watcher: 1, mule: 1.5, termite: 1, sledge: 0.5 },
 };
 
 // Threat budget per wave. After wave 10 it climbs faster.

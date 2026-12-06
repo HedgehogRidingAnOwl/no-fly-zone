@@ -381,7 +381,7 @@ DD.Render = class {
     const g = this.g;
     for (const d of g.drones) {
       const def = d.def;
-      const size = def.boss ? 18 : def.ai === 'siege' ? 14 : def.size === 'heavy' ? 10 : def.size === 'medium' ? 8 : 6;
+      const size = def.boss ? 18 : def.miniBoss ? 13 : def.ai === 'siege' ? 14 : def.size === 'heavy' ? 10 : def.size === 'medium' ? 8 : 6;
       ctx.save();
       ctx.translate(d.x, d.y);
       // shadow
@@ -420,7 +420,7 @@ DD.Render = class {
         ctx.beginPath(); ctx.moveTo(-size, -size * 0.6); ctx.lineTo(-size * 0.7, -size * 0.6); ctx.lineTo(-size * 0.7, size * 0.6); ctx.lineTo(-size, size * 0.6); ctx.closePath(); ctx.fill();
       }
       ctx.restore();
-      if (d.hp < d.maxHp) this.bar(ctx, d.x, d.y - size - 7, def.boss ? 40 : 16, d.hp / d.maxHp, '#ff5a5a');
+      if (d.hp < d.maxHp) this.bar(ctx, d.x, d.y - size - 7, def.boss ? 40 : def.miniBoss ? 28 : 16, d.hp / d.maxHp, '#ff5a5a');
       if (d.type === 'termite' && d.hovering) {
         ctx.strokeStyle = '#c8ff5a'; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(d.x, d.y, size + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * d.cutTimer / d.def.cutTime); ctx.stroke();
