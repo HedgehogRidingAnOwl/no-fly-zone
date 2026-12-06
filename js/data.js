@@ -29,16 +29,17 @@ DD.CONFIG = {
   roadCost: { plains: 3, forest: 6, hills: 9 },
   hillsRangeBonus: 1,
   radarRadius: 5, radarRangeBonus: 1, radarAccBonus: 0.10,
+  nightAccLoss: 0.2,         // night waves: every tower x0.8 accuracy (bounties x2)
   powerLossAcc: 0.05,        // losing the Power Plant (spotlights go dark): every tower -5% accuracy
   airfieldCooldownMul: 0.8,
   // Ways to raise the supply cap
-  fieldDepot: { supply: 4, costStep: 50, blast: 80 },  // each Field Depot you place: +4 supply; each one costs 50 more than the last
+  fieldDepot: { supply: 4, costStep: 75, blast: 80 },  // each Field Depot you place: +4 supply; each one costs 75 more than the last
   postWaveRepair: 0.25,      // towers recover this share of max HP after each wave (Engineer Posts do the rest)
   wreckScrap: 0.1,           // clearing a wreck refunds this share of what was invested
-  depotUpgrades: [                                               // Supply Depot tiers, cheaper but the depot can be disabled
-    { name: 'Extra warehouses', cost: 200, supply: 4, perField: 1 }, // perField: extra supply for every working Field Depot
-    { name: 'Truck fleet',      cost: 350, supply: 4, perField: 1 },
-    { name: 'Rail spur',        cost: 550, supply: 4, perField: 1 },
+  depotUpgrades: [                                               // Supply Depot tiers: each adds supply to every working Field Depot, while the Supply Depot is connected
+    { name: 'Extra warehouses', cost: 200, perField: 1 }, // perField: extra supply for every working Field Depot
+    { name: 'Truck fleet',      cost: 350, perField: 1 },
+    { name: 'Rail spur',        cost: 550, perField: 1 },
   ],
   hpScaleFromWave: 12, hpScalePerWave: 0.06,
   hpScaleLateWave: 25, hpScaleLatePerWave: 0.06, // from this wave drone HP climbs twice as fast
@@ -76,7 +77,7 @@ DD.SITES = {
   town:     { name: 'Town',        kind: 'civ',   hp: 300, icon: 'T', about: 'Homes for thousands of civilians.', targetedBy: 'Lances, Hivemothers, Kestrels with no tower in sight, and Hornets if it is the nearest structure' },
   hospital: { name: 'Hospital',    kind: 'civ',   hp: 200, icon: 'H', fundsPerWave: 25, about: 'The regional hospital. Fragile, but its staff and donors keep funds coming.', targetedBy: 'Lances, Hivemothers, Kestrels with no tower in sight, and Hornets if it is the nearest structure' },
   power:    { name: 'Power Plant', kind: 'civ',   hp: 400, icon: 'P', about: 'Keeps the lights on for the region, including the spotlights your gunners aim by. If it falls or is evacuated, every tower loses 5% accuracy. Tough, and a favourite target because Lances prefer big sites.', targetedBy: 'Lances (often), Hivemothers, Kestrels with no tower in sight, and Hornets if it is the nearest structure' },
-  depot:    { name: 'Supply Depot',  kind: 'strat', hp: 250, icon: 'D', desc: '+6 supply cap, +40 funds per wave. Upgrades add supply here and to every Field Depot', about: 'Warehouses and trucks that keep your batteries fed.', targetedBy: 'Mules (they prefer connected sites), Sledges once your support towers and key roads are gone and Hornets if it is the nearest structure' },
+  depot:    { name: 'Supply Depot',  kind: 'strat', hp: 250, icon: 'D', desc: '+6 supply cap, +40 funds per wave. Upgrades add supply to every Field Depot', about: 'Warehouses and trucks that keep your batteries fed.', targetedBy: 'Mules (they prefer connected sites), Sledges once your support towers and key roads are gone and Hornets if it is the nearest structure' },
   radar:    { name: 'Radar Station', kind: 'strat', hp: 200, icon: 'R', desc: 'Towers within 5 hexes: +1 range, +10% hit chance. SAMs ignore decoys', about: 'A long-range air surveillance radar.', targetedBy: 'Mules (they prefer connected sites), Sledges once your support towers and key roads are gone and Hornets if it is the nearest structure' },
   airfield: { name: 'Airfield',      kind: 'strat', hp: 300, icon: 'A', desc: 'Unlocks Air Patrol, support cooldowns -20%', about: 'A forward airstrip with fighters on alert.', targetedBy: 'Mules (they prefer connected sites), Sledges once your support towers and key roads are gone and Hornets if it is the nearest structure' },
 };
@@ -257,8 +258,8 @@ DD.TOWERS = {
   },
   fielddepot: {
     name: 'Field Depot', role: 'Supply dump', color: '#d8c59a',
-    cost: 150, supply: 0, hp: 200, range: 0, kind: 'depot',
-    desc: 'Raises your supply cap by 4 while it touches a connected road (+1 more for each Supply Depot upgrade, while the Supply Depot is connected and working). Each one costs 50 more than the last. If drones destroy it, its stores explode: 80 damage to every tower and site on a bordering hex, bordering roads are cut, and a neighbouring depot can go up too. Spread them out.',
+    cost: 150, supply: 0, hp: 130, range: 0, kind: 'depot',
+    desc: 'Raises your supply cap by 4 while it touches a connected road (+1 more for each Supply Depot upgrade, while the Supply Depot is connected and working). Each one costs 75 more than the last. If drones destroy it, its stores explode: 80 damage to every tower and site on a bordering hex, bordering roads are cut, and a neighbouring depot can go up too. Spread them out.',
     paths: [],
   },
 };
@@ -315,7 +316,7 @@ DD.EVENTS = [
   { id: 'intel', title: 'Intel leak', text: 'Signals intelligence intercepted enemy launch plans.',
     a: { label: 'Reveal the next 3 waves', fx: 'intel3' }, b: { label: '+15% bounties for 2 waves', fx: 'bounty15' } },
   { id: 'night', title: 'Night operations', text: 'The next wave is coming in after dark. Optics will struggle.',
-    a: { label: 'Fight it: all tower ranges -1 next wave, bounties x2', fx: 'night' }, b: { label: 'Pay 100 for thermal gear (no penalty)', fx: 'pay100', cost: 100 } },
+    a: { label: 'Fight it: all towers -20% accuracy next wave, bounties x2', fx: 'night' }, b: { label: 'Pay 100 for thermal gear (no penalty)', fx: 'pay100', cost: 100 } },
   { id: 'blackmarket', title: 'Black market ammo', text: 'A supplier offers experimental rounds. Some of them work.',
     a: { label: 'A random tower gets its next tier free but loses 30% HP', fx: 'freeTier' }, b: { label: 'Pass', fx: 'none' } },
   { id: 'parts', title: 'Spare parts', text: 'A depot of replacement parts was found intact.',

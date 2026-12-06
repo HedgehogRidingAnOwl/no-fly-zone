@@ -438,7 +438,7 @@ DD.UI = class {
       <div class="stat"><b>${Math.floor(g.funds)}</b><span>Funds</span></div>
       <div class="stat ${used >= cap ? 'bad' : ''}"><b>${used}/${cap}</b><span>Supply</span></div>
       <div class="stat ${alive <= 1 ? 'bad' : ''}"><b>${alive}/${civs.length}</b><span>Civilian sites</span></div>
-      <div class="stat"><b>${g.kills}</b><span>Kills</span></div>${g.mods.night && g.phase === 'wave' ? '<div class="stat bad" title="Night wave: every tower has -1 range, bounties x2"><b>Night</b><span>-1 range</span></div>' : ''}`);
+      <div class="stat"><b>${g.kills}</b><span>Kills</span></div>${g.mods.night && g.phase === 'wave' ? '<div class="stat bad" title="Night wave: every tower -20% accuracy, bounties x2"><b>Night</b><span>-20% acc</span></div>' : ''}`);
     const btn = this.$('launchBtn');
     if (g.phase === 'build') {
       btn.disabled = false;
@@ -518,7 +518,7 @@ DD.UI = class {
       const owned = i < lvl, next = i === lvl;
       let btn = '';
       if (next) { const info = g.depotUpgradeInfo(s); btn = `<button data-act="depot" ${info.error ? 'disabled' : ''}>${info.error && info.error !== 'Not enough funds' ? info.error : 'Buy ' + t.cost}</button>`; }
-      return `<div class="tier ${owned ? 'owned' : ''}"><b>${i + 1}. ${t.name}${owned ? ' ✓' : ''}</b><p>+${t.supply} supply, and +${t.perField || 0} for every Field Depot${!next && !owned ? ` (${t.cost})` : ''}</p>${btn}</div>`;
+      return `<div class="tier ${owned ? 'owned' : ''}"><b>${i + 1}. ${t.name}${owned ? ' ✓' : ''}</b><p>+${t.perField || 0} supply for every working Field Depot${!next && !owned ? ` (${t.cost})` : ''}</p>${btn}</div>`;
     }).join('');
     const n = g.fieldDepotCount(), b = g.fieldDepotBonus();
     return `<div style="margin-top:8px">${tiers}</div><p class="hint">Upgrades only count while this depot is connected and not disabled.${n ? ` Right now your ${n} Field Depot${n === 1 ? '' : 's'} get${n === 1 ? 's' : ''} +${b} each from it (+${n * b} supply).` : ''}</p>`;
@@ -537,7 +537,7 @@ DD.UI = class {
     let stats;
     const hpRow = `<div><span>HP</span><b>${Math.ceil(t.hp)}/${t.maxHp}</b></div>`;
     if (s.kind === 'depot') {
-      stats = `<div><span>Supply</span><b>${t.supplied ? '+' + DD.CONFIG.fieldDepot.supply : 'none (no road)'}</b></div>${hpRow}`;
+      stats = `<div><span>Supply</span><b>${t.supplied ? '+' + (DD.CONFIG.fieldDepot.supply + g.fieldDepotBonus()) : 'none (no road)'}</b></div>${hpRow}`;
     } else if (s.kind === 'repair') {
       const R = s.repair, busy = g.crews.filter(c => c.post === t && c.job).length;
       stats = `<div><span>Crews</span><b>${R.crews} (${busy} busy)</b></div><div><span>Repair</span><b>${R.rate} HP/s</b></div><div><span>Rebuild</span><b>${R.rebuild ? R.rebuild + 's' : 'instant'}</b></div><div><span>Speed</span><b>${R.speed} hex/s</b></div>${hpRow}`;
@@ -618,8 +618,8 @@ DD.UI = class {
     for (const id in tc) { const t = DD.THREATS.find(x => x.id === id); lines.push(`<div class="intel-row"><b class="bad-txt">${t.name}${tc[id] > 1 ? ' x' + tc[id] : ''}</b>: ${t.desc}</div>`); }
     lines.push(`<div class="intel-row seed-line">Seed <b>${g.seed}</b>${g.daily ? ` · daily ${g.daily}` : ''} <button class="linkish" data-act="copyseed">Copy to share</button></div>`);
     if (g.mods.freeWardens) lines.push(`<div class="intel-row" style="color:var(--accent)">Free Warden Team ready to place.</div>`);
-    if (g.mods.nightNext) lines.push(`<div class="intel-row warn-txt">Next wave is at night: tower ranges -1 (that cancels the hills bonus), bounties x2.</div>`);
-    if (g.mods.night && g.phase === 'wave') lines.push(`<div class="intel-row warn-txt">Night wave: every tower has -1 range until it ends. Bounties x2.</div>`);
+    if (g.mods.nightNext) lines.push(`<div class="intel-row warn-txt">Next wave is at night: every tower -20% accuracy, bounties x2.</div>`);
+    if (g.mods.night && g.phase === 'wave') lines.push(`<div class="intel-row warn-txt">Night wave: every tower has -20% accuracy until it ends. Bounties x2.</div>`);
     this.setHTML('intel', lines.join(''));
   }
 
@@ -762,7 +762,7 @@ DD.UI = class {
       <ul>
         <li>Base cap: <b>${C.baseSupply}</b>.</li>
         <li><b>Connect the Supply Depot:</b> +${C.depotSupply}.</li>
-        <li><b>Upgrade the Supply Depot</b> (click it): ${C.depotUpgrades.map(t => `+${t.supply} for ${t.cost}`).join(', ')}. Each tier also gives every Field Depot +${C.depotUpgrades[0].perField} supply. All of it only counts while the Supply Depot is connected and not disabled, so protect it.</li>
+        <li><b>Upgrade the Supply Depot</b> (click it): ${C.depotUpgrades.map(t => t.cost).join(' / ')}. Each tier gives every Field Depot +${C.depotUpgrades[0].perField} supply, so it's only worth it once you have a few. It only counts while the Supply Depot is connected and not disabled, so protect it.</li>
         <li><b>Place Field Depots</b> (Build panel): +${C.fieldDepot.supply} supply each while they touch a connected road. The first costs ${DD.TOWERS.fielddepot.cost}, each one after costs ${C.fieldDepot.costStep} more. Drones can destroy them, so keep them covered.</li>
         <li>Some events also give supply.</li>
       </ul>

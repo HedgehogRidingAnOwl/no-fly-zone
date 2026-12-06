@@ -100,7 +100,6 @@ DD.Game = class {
     for (const s of this.map.sites) {
       if (s.type !== 'depot' || !this.stratActive(s)) continue;
       cap += DD.CONFIG.depotSupply;
-      for (let i = 0; i < (s.level || 0); i++) cap += DD.CONFIG.depotUpgrades[i].supply;
     }
     // Field Depots the player placed: count while they touch the network and aren't wrecked.
     // Supply Depot upgrades add to each of them too, while the Supply Depot itself is connected and working.
@@ -132,7 +131,7 @@ DD.Game = class {
     if (info.error) return info.error;
     this.funds -= info.tier.cost;
     s.level = (s.level || 0) + 1;
-    this.log(`Supply Depot: ${info.tier.name} (+${info.tier.supply} supply).`, 'good');
+    this.log(`Supply Depot: ${info.tier.name} (+${info.tier.perField} supply per Field Depot).`, 'good');
     return null;
   }
   supplyUsed() { return this.towers.reduce((a, t) => a + (t.noSupply || t.wrecked ? 0 : this.towerSupply(t.type)), 0); }
@@ -396,7 +395,6 @@ DD.Game = class {
       if (radars.some(rs => DD.Hex.dist(rs.c, rs.r, t.c, t.r) <= C.radarRadius)) { range += C.radarRangeBonus; acc += C.radarAccBonus; buffs.push([`Radar Station: +${C.radarRangeBonus} range, +${pct(C.radarAccBonus)} accuracy`, true]); }
       if (t.type === 'bulwark' && batteryHq) { range += 1; dmgBonus *= 1.3; buffs.push(['Gun Battery HQ: +1 range, +30% damage', true]); }
       if (powerOut) { acc -= C.powerLossAcc; buffs.push([`Power Plant lost: -${pct(C.powerLossAcc)} accuracy`, false]); }
-      if (this.mods.night) { range = Math.max(1, range - 1); buffs.push(['Night: -1 range', false]); }
       t.range = range * U; t.minR = s.minRange * U; t.acc = acc; t.dmgBonus = dmgBonus;
       const ratio = t.hp / t.maxHp;
       t.maxHp = this.towerMaxHp(t);
@@ -426,6 +424,8 @@ DD.Game = class {
         best.crit && `${pct(best.crit.chance)} crits for x${best.crit.mult}${best.crit.slow ? ', slow' : ''}${best.crit.mark ? ', mark' : ''}${best.crit.stun ? ', stun' : ''}`].filter(Boolean);
       if (fcr.length) t.buffs.push(['Overseer FCR: ' + fcr.join(', '), true]);
     }
+    // Night waves: every tower loses a share of its final accuracy (after all bonuses)
+    if (this.mods.night) for (const t of this.towers) { t.acc *= 1 - C.nightAccLoss; t.buffs.push([`Night: -${pct(C.nightAccLoss)} accuracy`, false]); }
     // Engineer workshops repairing nearby towers
     for (const w of this.towers) {
       const R = w.stats.repair && w.stats.repair.regen;
@@ -448,7 +448,6 @@ DD.Game = class {
       for (const o of this.towers) if (o.stats && o.stats.kind === 'support' && o.supplied && !o.wrecked && Math.hypot(p.x - o.x, p.y - o.y) <= o.range) fcr = Math.max(fcr, (o.stats.aura && o.stats.aura.range) || 0);
       if (fcr) { range += fcr; notes.push('FCR'); }
     }
-    if (this.mods.night) { range = Math.max(1, range - 1); notes.push('night'); }
     return { range, base: def.range, notes };
   }
 
