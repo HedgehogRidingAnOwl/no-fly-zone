@@ -42,11 +42,9 @@ DD.CONFIG = {
     { name: 'Truck fleet',      cost: 200, supply: 4 },
     { name: 'Rail spur',        cost: 320, supply: 4 },
   ],
-  hpScaleFromWave: 12, hpScalePerWave: 0.06,
-  hpScaleLateWave: 25, hpScaleLatePerWave: 0.06, // from this wave drone HP climbs twice as fast
+  hpScaleFromWave: 12, hpScalePerWave: 0.05,
+  hpScaleLateWave: 25, hpScaleLatePerWave: 0.05, // from this wave drone HP climbs twice as fast
   // Late waves get denser, not just longer: bigger groups, shorter gaps, and swarms that carry heavy escorts
-  // War economy: from this wave, kill bounties shrink and upgrades get pricier every wave, so funds don't pile up late
-  warEconomyFrom: 15, bountyFalloffPerWave: 0.025, bountyFloor: 0.35, upgradeInflationPerWave: 0.03,
   lateFrom: 10, lateSwarmGrowth: 0.6, lateGroupGrowth: 1 / 8, lateGapShrink: 0.025, lateGapMin: 0.4,
   escortFrom: 12, escortChance: 0.45,
   secondEdgeWave: 15,        // from this wave, drones also come from a second edge (every other group)
@@ -1613,11 +1611,7 @@ DD.Game = class {
     return Math.max(5, Math.round(base * this.tm(this.rm.costMul, type) / 5) * 5);
   }
   towerSupply(type) { return DD.TOWERS[type].supply ? Math.max(1, DD.TOWERS[type].supply + this.ta(this.rm.supplyAdd, type)) : 0; }
-  tierCost(tier) { return Math.round(tier.cost * this.rm.upgradeCostMul * this.upgradeInflation() / 5) * 5; }
-  // War economy (late game): bounties shrink and upgrade prices climb each wave after CONFIG.warEconomyFrom
-  warWaves() { return Math.max(0, this.wave - DD.CONFIG.warEconomyFrom); }
-  upgradeInflation() { return 1 + this.warWaves() * DD.CONFIG.upgradeInflationPerWave; }
-  bountyFalloff() { const C = DD.CONFIG; return Math.max(C.bountyFloor, 1 - this.warWaves() * C.bountyFalloffPerWave); }
+  tierCost(tier) { return Math.round(tier.cost * this.rm.upgradeCostMul / 5) * 5; }
   sellValue(t) { return Math.round(t.invested * (this.rm.sellRefund ?? DD.CONFIG.sellRefund)); }
   supportCost(key) { return Math.round(DD.SUPPORTS[key].cost * this.rm.supportCostMul / 5) * 5; }
   towerMaxHp(t) { return Math.round(t.def.hp * this.mods.towerHpMul * this.rm.towerHpMul); }
@@ -2064,7 +2058,6 @@ DD.Game = class {
     this.buildTimer = null;
     this.refreshAllTowers();
     this.log(`Wave ${w}: ${plan.theme} attack incoming${this.mods.night ? ' (night)' : ''}.`, 'warn');
-    if (w === C.warEconomyFrom + 1) this.log('War economy: from now on, kill bounties shrink and upgrades cost more every wave.', 'bad');
   }
 
   // The second attack edge: one of the two sides next to the main edge, fixed by the seed.
@@ -2340,7 +2333,7 @@ DD.Game = class {
       const rec = src && src.id && this.stats.towers[src.id];
       if (rec) rec.kills++;
       const bounty = d.fragment ? 1 : d.def.bounty;
-      const earned = Math.round(bounty * this.mods.bountyMul * this.rm.bountyMul * this.bountyFalloff() * (this.mods.night ? 2 : 1));
+      const earned = Math.round(bounty * this.mods.bountyMul * this.rm.bountyMul * (this.mods.night ? 2 : 1));
       this.funds += earned;
       this.stats.fundsEarned += earned;
       this.kills++;

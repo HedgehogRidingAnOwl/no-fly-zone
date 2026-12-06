@@ -798,7 +798,7 @@ DD.Game = class {
         break;
       }
       case 'freeTier': {
-        const options = this.towers.filter(t => t.level < 3);
+        const options = this.towers.filter(t => t.level < 3 && !t.wrecked && t.def.paths && t.def.paths.length);
         if (!options.length) { this.log('No tower could use the ammo. Sold it for 100.', 'info'); this.funds += 100; break; }
         const t = this.choiceRng.pick(options);
         const path = t.path !== null ? t.path : this.choiceRng.int(0, 1);

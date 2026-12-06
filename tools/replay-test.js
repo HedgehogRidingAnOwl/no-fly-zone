@@ -3,8 +3,9 @@
      node tools/replay-test.js            record and replay on the current rules (checks replays are exact)
    compare(oldDD, newDD) records on one set of rules and replays on another: used by snapshot-sim.js to tell
    whether a change to the rules files changes how runs play out. */
-function botRun(DD, seed, pattern, maxWave) {
+function botRun(DD, seed, pattern, maxWave, rich) {
   const g = new DD.Game(seed);
+  if (rich) { g.replayLog = null; g.funds = 1e6; g.bonusSupply = 100; } // late-game probe only: not replayable
   let ci = 0, k = 0;
   const pick = () => { while (g.phase === 'choice') { const ch = g.pending[0]; const i = pattern[ci++ % pattern.length] % ch.options.length; if (g.choose(i)) g.choose(1 - i); } };
   const roadTo = (target) => {
@@ -60,6 +61,12 @@ const CASES = [[444, [0, 1, 2], 14], [777, [1], 12], [31337, [2, 1], 16], [9001,
 const sig = g => `w${g.wave} k${g.kills} f${Math.round(g.funds)} t${g.time.toFixed(2)} hp${g.map.sites.map(s => Math.round(s.hp)).join('/')}`;
 
 function compare(recDD, playDD) {
+  // A well-funded bot reaches the late waves the normal bots never see, so late-game rule changes show up too.
+  for (const seed of [444, 31337]) {
+    const probe = (DD) => { try { return sig(botRun(DD, seed, [0], 40, true)); } catch (e) { return 'crash: ' + e.message; } };
+    const a = probe(recDD), b = probe(playDD);
+    if (a !== b) return { same: false, detail: `late-game probe, seed ${seed}: ${a} vs ${b}` };
+  }
   for (const [seed, pattern, maxWave] of CASES) {
     const g = botRun(recDD, seed, pattern, maxWave);
     const rep = JSON.parse(JSON.stringify(recDD.Replay.export(g)));
