@@ -518,9 +518,10 @@ DD.UI = class {
       const owned = i < lvl, next = i === lvl;
       let btn = '';
       if (next) { const info = g.depotUpgradeInfo(s); btn = `<button data-act="depot" ${info.error ? 'disabled' : ''}>${info.error && info.error !== 'Not enough funds' ? info.error : 'Buy ' + t.cost}</button>`; }
-      return `<div class="tier ${owned ? 'owned' : ''}"><b>${i + 1}. ${t.name}${owned ? ' ✓' : ''}</b><p>+${t.supply} supply${!next && !owned ? ` (${t.cost})` : ''}</p>${btn}</div>`;
+      return `<div class="tier ${owned ? 'owned' : ''}"><b>${i + 1}. ${t.name}${owned ? ' ✓' : ''}</b><p>+${t.supply} supply, and +${t.perField || 0} for every Field Depot${!next && !owned ? ` (${t.cost})` : ''}</p>${btn}</div>`;
     }).join('');
-    return `<div style="margin-top:8px">${tiers}</div><p class="hint">Upgrades only count while the depot is connected and not disabled.</p>`;
+    const n = g.fieldDepotCount(), b = g.fieldDepotBonus();
+    return `<div style="margin-top:8px">${tiers}</div><p class="hint">Upgrades only count while this depot is connected and not disabled.${n ? ` Right now your ${n} Field Depot${n === 1 ? '' : 's'} get${n === 1 ? 's' : ''} +${b} each from it (+${n * b} supply).` : ''}</p>`;
   }
 
   towerPanel(t) {
@@ -761,7 +762,7 @@ DD.UI = class {
       <ul>
         <li>Base cap: <b>${C.baseSupply}</b>.</li>
         <li><b>Connect the Supply Depot:</b> +${C.depotSupply}.</li>
-        <li><b>Upgrade the Supply Depot</b> (click it): ${C.depotUpgrades.map(t => `+${t.supply} for ${t.cost}`).join(', ')}. Cheap, but only counts while the depot is connected and not disabled.</li>
+        <li><b>Upgrade the Supply Depot</b> (click it): ${C.depotUpgrades.map(t => `+${t.supply} for ${t.cost}`).join(', ')}. Each tier also gives every Field Depot +${C.depotUpgrades[0].perField} supply. All of it only counts while the Supply Depot is connected and not disabled, so protect it.</li>
         <li><b>Place Field Depots</b> (Build panel): +${C.fieldDepot.supply} supply each while they touch a connected road. The first costs ${DD.TOWERS.fielddepot.cost}, each one after costs ${C.fieldDepot.costStep} more. Drones can destroy them, so keep them covered.</li>
         <li>Some events also give supply.</li>
       </ul>

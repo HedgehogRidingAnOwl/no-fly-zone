@@ -102,9 +102,20 @@ DD.Game = class {
       cap += DD.CONFIG.depotSupply;
       for (let i = 0; i < (s.level || 0); i++) cap += DD.CONFIG.depotUpgrades[i].supply;
     }
-    // Field Depots the player placed: count while they touch the network and aren't wrecked
-    for (const t of this.towers) if (t.stats && t.stats.kind === 'depot' && t.supplied && !t.wrecked) cap += DD.CONFIG.fieldDepot.supply;
+    // Field Depots the player placed: count while they touch the network and aren't wrecked.
+    // Supply Depot upgrades add to each of them too, while the Supply Depot itself is connected and working.
+    cap += this.fieldDepotCount() * (DD.CONFIG.fieldDepot.supply + this.fieldDepotBonus());
     return cap;
+  }
+  fieldDepotCount() { return this.towers.filter(t => t.stats && t.stats.kind === 'depot' && t.supplied && !t.wrecked).length; }
+  // Extra supply per Field Depot from Supply Depot upgrades (best working Supply Depot counts)
+  fieldDepotBonus() {
+    let best = 0;
+    for (const s of this.map.sites) {
+      if (s.type !== 'depot' || !this.stratActive(s)) continue;
+      best = Math.max(best, DD.CONFIG.depotUpgrades.slice(0, s.level || 0).reduce((a, t) => a + (t.perField || 0), 0));
+    }
+    return best;
   }
 
   // Supply Depot upgrades: cheaper, but only count while the depot is connected and working.
@@ -760,7 +771,9 @@ DD.Game = class {
   }
   dismantleLoss(s) {
     if (s.type !== 'depot' || !this.stratActive(s)) return 0;
-    return DD.CONFIG.depotSupply + DD.CONFIG.depotUpgrades.slice(0, s.level || 0).reduce((a, t) => a + t.supply, 0);
+    const before = this.supplyCap();
+    s.disabled = true; const after = this.supplyCap(); s.disabled = false; // includes the Field Depot bonus it provides
+    return before - after;
   }
   dismantle(s) {
     const err = this.toughCallError(s);
