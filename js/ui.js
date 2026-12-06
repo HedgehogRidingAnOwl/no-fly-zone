@@ -662,7 +662,7 @@ DD.UI = class {
     const cmd = DD.COMMANDERS.find(c => c.id === g.commander);
     const docs = g.doctrines.map(id => DD.DOCTRINES.find(d => d.id === id).name).join(', ') || 'none';
     const thr = g.threats.map(id => DD.THREATS.find(t => t.id === id).name).join(', ') || 'none';
-    const top = recs.filter(r => r.kills).slice(0, 5).map(r => `<tr><td>${r.name}${r.level ? ` · T${r.level}` : ''}</td><td>${r.kills}</td><td>${fmt(r.dmg)}</td><td>${r.fate}</td></tr>`).join('');
+    const top = recs.filter(r => r.kills).slice(0, 5).map((r, i) => `<tr><td class="rank">${i + 1}</td><td><b>${r.name}</b>${r.level ? `<span class="ttier">${r.path !== null && r.path !== undefined ? DD.TOWERS[r.type].paths[r.path].name + ' · ' : ''}T${r.level}</span>` : ''}</td><td class="num">${fmt(r.kills)}</td><td class="num">${fmt(r.dmg)}</td><td class="fate">${r.fate}</td></tr>`).join('');
     return `<div class="recap">
       <span class="eyebrow">Run over · seed ${g.seed}${g.daily ? ' · daily ' + g.daily : ''}</span>
       <div class="score"><b>Wave ${g.wave}</b><span>${g.kills} drones shot down · ${fmt(st.fundsEarned)} funds in bounties</span></div>
@@ -670,7 +670,7 @@ DD.UI = class {
       <h3>What got you</h3><p>${killer}</p>
       <h3>Your run</h3>
       <p><b>Commander:</b> ${cmd ? `${cmd.name}, ${cmd.title}` : 'none'}<br><b>Doctrines:</b> ${docs}<br><b>Enemy escalations:</b> ${thr}${st.evacuated.length ? `<br><b>Evacuated:</b> ${st.evacuated.join(', ')}` : ''}</p>
-      ${top ? `<div class="scroll"><table><thead><tr><th>Top towers</th><th>Kills</th><th>Damage</th><th>Fate</th></tr></thead><tbody>${top}</tbody></table></div>` : ''}
+      ${top ? `<h3>Top towers</h3><div class="scroll"><table class="recap-table"><thead><tr><th class="rank">#</th><th>Tower</th><th class="num">Kills</th><th class="num">Damage</th><th>Fate</th></tr></thead><tbody>${top}</tbody></table></div>` : ''}
       <p class="seed">Best ${g.daily ? 'today' : 'in this browser'}: wave ${g.best || g.wave}. Same seed + same choices = the same run.</p>
       ${DD.Online ? DD.Online.recapHTML(g) : ''}
       <div class="row-btns"><button class="big-btn" data-act="newrun">New run</button><button data-act="retry">Retry this seed</button><button data-act="copyseed">Copy seed to share</button></div>

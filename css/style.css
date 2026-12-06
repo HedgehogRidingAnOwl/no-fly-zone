@@ -275,3 +275,14 @@ h2 { font: 600 13px/1 'Chakra Petch', system-ui, sans-serif; letter-spacing: .02
 .board-table tr.me td { color: var(--accent); font-weight: 600; }
 .online-row { margin-top: 4px; font-size: 14px; color: var(--quiet); }
 .upload-line { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--panel-2); font-size: 14px; }
+
+/* Run recap: top towers table */
+.recap-table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 4px 0 12px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.recap-table th { text-align: left; font: 600 12px 'Chakra Petch', system-ui, sans-serif; letter-spacing: .04em; text-transform: uppercase; color: var(--quiet); background: var(--panel-2); padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.recap-table td { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.recap-table tbody tr:last-child td { border-bottom: 0; }
+.recap-table tbody tr:nth-child(even) td { background: rgba(255, 255, 255, .025); }
+.recap-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.recap-table .rank { width: 2em; color: var(--quiet); }
+.recap-table .ttier { display: block; font-size: 12px; color: var(--quiet); }
+.recap-table .fate { color: var(--quiet); font-size: 13px; }
