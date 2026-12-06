@@ -90,6 +90,9 @@ DD.Render = class {
     const w2 = DD.CONFIG.secondEdgeWave;
     if (g.wave >= w2 - 3) this.edgeBand(ctx, g.secondEdge(), g.secondEdgeActive(g.wave + (g.phase === 'wave' ? 0 : 1)) ? 0.35 : 0.12);
 
+    if (g.mods.night && g.phase === 'wave') { // night wave: darken the map so the -1 range is no surprise
+      ctx.fillStyle = 'rgba(8, 14, 48, 0.38)'; ctx.fillRect(0, 0, g.width, g.height);
+    }
     this.drawRoads(ctx, ui);
     this.drawJammerAuras(ctx);
     this.drawSites(ctx);

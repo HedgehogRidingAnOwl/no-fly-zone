@@ -429,7 +429,7 @@ DD.UI = class {
       <div class="stat"><b>${Math.floor(g.funds)}</b><span>Funds</span></div>
       <div class="stat ${used >= cap ? 'bad' : ''}"><b>${used}/${cap}</b><span>Supply</span></div>
       <div class="stat ${alive <= 1 ? 'bad' : ''}"><b>${alive}/${civs.length}</b><span>Civilian sites</span></div>
-      <div class="stat"><b>${g.kills}</b><span>Kills</span></div>`);
+      <div class="stat"><b>${g.kills}</b><span>Kills</span></div>${g.mods.night && g.phase === 'wave' ? '<div class="stat bad" title="Night wave: every tower has -1 range, bounties x2"><b>Night</b><span>-1 range</span></div>' : ''}`);
     const btn = this.$('launchBtn');
     if (g.phase === 'build') {
       btn.disabled = false;
@@ -608,7 +608,8 @@ DD.UI = class {
     for (const id in tc) { const t = DD.THREATS.find(x => x.id === id); lines.push(`<div class="intel-row"><b class="bad-txt">${t.name}${tc[id] > 1 ? ' x' + tc[id] : ''}</b>: ${t.desc}</div>`); }
     lines.push(`<div class="intel-row seed-line">Seed <b>${g.seed}</b>${g.daily ? ` · daily ${g.daily}` : ''} <button class="linkish" data-act="copyseed">Copy to share</button></div>`);
     if (g.mods.freeWardens) lines.push(`<div class="intel-row" style="color:var(--accent)">Free Warden Team ready to place.</div>`);
-    if (g.mods.nightNext) lines.push(`<div class="intel-row warn-txt">Next wave is at night: tower ranges -1.</div>`);
+    if (g.mods.nightNext) lines.push(`<div class="intel-row warn-txt">Next wave is at night: tower ranges -1 (that cancels the hills bonus), bounties x2.</div>`);
+    if (g.mods.night && g.phase === 'wave') lines.push(`<div class="intel-row warn-txt">Night wave: every tower has -1 range until it ends. Bounties x2.</div>`);
     this.setHTML('intel', lines.join(''));
   }
 
