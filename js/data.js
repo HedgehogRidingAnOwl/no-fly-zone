@@ -40,9 +40,11 @@ DD.CONFIG = {
     { name: 'Truck fleet',      cost: 200, supply: 4 },
     { name: 'Rail spur',        cost: 320, supply: 4 },
   ],
-  hpScaleFromWave: 12, hpScalePerWave: 0.05,
-  hpScaleLateWave: 25, hpScaleLatePerWave: 0.05, // from this wave drone HP climbs twice as fast
+  hpScaleFromWave: 12, hpScalePerWave: 0.06,
+  hpScaleLateWave: 25, hpScaleLatePerWave: 0.06, // from this wave drone HP climbs twice as fast
   // Late waves get denser, not just longer: bigger groups, shorter gaps, and swarms that carry heavy escorts
+  // War economy: from this wave, kill bounties shrink and upgrades get pricier every wave, so funds don't pile up late
+  warEconomyFrom: 15, bountyFalloffPerWave: 0.025, bountyFloor: 0.35, upgradeInflationPerWave: 0.03,
   lateFrom: 10, lateSwarmGrowth: 0.6, lateGroupGrowth: 1 / 8, lateGapShrink: 0.025, lateGapMin: 0.4,
   escortFrom: 12, escortChance: 0.45,
   secondEdgeWave: 15,        // from this wave, drones also come from a second edge (every other group)

@@ -776,7 +776,8 @@ DD.UI = class {
     return `<p class="lead"><b>Armor</b> comes off every bullet, shell and missile hit (never more than ${Math.round((1 - DD.CONFIG.armorMinShare) * 100)}% of it), so fast small-caliber guns struggle against armored drones. Lasers and flak clouds ignore armor.</p>
       <p class="lead">Drones fly over everything and don't follow a path. Each type picks its own target and its own way there. <b>Rotorcraft</b> turn on the spot and can hover. <b>Fixed-wing</b> drones swing wide and circle back.</p>
       ${cards}
-      <p class="muted">Speed is in hexes per second. Waves get bigger every round, and from wave ${DD.CONFIG.hpScaleFromWave} drones gain ${Math.round(DD.CONFIG.hpScalePerWave * 100)}% HP per wave.</p>`;
+      <p class="muted">Speed is in hexes per second. Waves get bigger every round, and from wave ${DD.CONFIG.hpScaleFromWave} drones gain ${Math.round(DD.CONFIG.hpScalePerWave * 100)}% HP per wave (twice that from wave ${DD.CONFIG.hpScaleLateWave}).</p>
+      <p class="muted"><b>War economy:</b> after wave ${DD.CONFIG.warEconomyFrom}, kill bounties drop ${Math.round(DD.CONFIG.bountyFalloffPerWave * 100)}% per wave (down to ${Math.round(DD.CONFIG.bountyFloor * 100)}%) and upgrades cost ${Math.round(DD.CONFIG.upgradeInflationPerWave * 100)}% more per wave.</p>`;
   }
 
   manual_supports() {
