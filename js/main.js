@@ -1,0 +1,54 @@
+// main.js
+// Starts a run and drives the game loop.
+// The simulation always advances in fixed steps (DD.CONFIG.fixedStep), no matter the frame
+// rate or game speed. That's what makes a seed replay exactly the same way.
+
+DD.App = class {
+  constructor() {
+    this.speed = 1;
+    this.acc = 0;
+    this.render = new DD.Render(document.getElementById('board'));
+    this.ui = new DD.UI(this);
+    const m = /seed-(\d+)/.exec(location.hash);
+    this.hashSeed = m ? +m[1] : null;
+    this.newRun(this.hashSeed || DD.randomSeed());
+    this.ui.showStart();
+    this.last = performance.now();
+    requestAnimationFrame((t) => this.frame(t));
+  }
+
+  newRun(seed = DD.randomSeed(), daily = null) {
+    this.game = new DD.Game(seed);
+    this.game.daily = daily;
+    this.game.autoPlay = this.autoPlay !== false;
+    this.render.setGame(this.game);
+    this.acc = 0;
+    Object.assign(this.ui.state, { selected: null, selectedSite: null, tool: null, inspect: null });
+    this.ui.closeModal();
+    try { history.replaceState(null, '', '#seed-' + seed); } catch (e) { /* sandboxed: fine */ }
+    this.ui.refresh(true);
+  }
+
+  setSpeed(s) {
+    this.speed = s;
+    this.ui.refresh(true);
+  }
+
+  frame(now) {
+    const step = DD.CONFIG.fixedStep;
+    const real = Math.min(0.1, (now - this.last) / 1000);
+    this.last = now;
+    this.acc += real * this.speed;
+    let steps = 0;
+    while (this.acc >= step && steps < 40) { this.game.update(step); this.acc -= step; steps++; }
+    if (steps === 40) this.acc = 0; // fell behind: drop the backlog rather than spiral
+    this.render.draw(this.ui.state);
+    this.ui.refresh(false);
+    if (this.ui.state.inspect && this.ui.state.inspect.kind === 'drone') this.ui.renderInspect();
+    requestAnimationFrame((t) => this.frame(t));
+  }
+};
+
+// Start once the page is ready (works whether or not the DOM has already loaded).
+if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', () => { DD.app = new DD.App(); });
+else DD.app = new DD.App();

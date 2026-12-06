@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>No-Fly Zone</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">No-Fly Zone <span class="ver">v0.2</span></div>
+  <div class="stats" id="stats"></div>
+  <div class="controls">
+    <button id="launchBtn" class="launch">Launch wave 1</button>
+    <label class="autoplay" title="On: the next wave launches when the countdown ends. Off: the game waits for you to hit Launch."><input type="checkbox" id="autoPlay" checked> Auto-launch</label>
+    <div class="speed" id="speed">
+      <button data-speed="0" title="Pause (P)">II</button>
+      <button data-speed="1" class="on">1x</button>
+      <button data-speed="2">2x</button>
+      <button data-speed="3">3x</button>
+    </div>
+    <button id="helpBtn" class="ghost" title="How to play">?</button>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="board">
+    <canvas id="board" aria-label="Game map"></canvas>
+    <div class="toast" id="toast" hidden></div>
+    <div class="inspect" id="inspect" hidden></div>
+  </section>
+  <aside class="panel">
+    <div class="card">
+      <h2>Build</h2>
+      <div class="tools" id="tools"></div>
+    </div>
+    <div class="card" id="selCard"></div>
+    <div class="card">
+      <h2>Supports</h2>
+      <div class="supports" id="supports"></div>
+    </div>
+    <div class="card">
+      <h2>Intel</h2>
+      <div id="intel"></div>
+    </div>
+    <div class="card">
+      <h2>Log</h2>
+      <ul class="log" id="log"></ul>
+    </div>
+  </aside>
+</main>
+
+<div class="modal-wrap" id="modal" hidden>
+  <div class="modal" id="modalBody"></div>
+</div>
+
+<script src="js/data.js"></script>
+<script src="js/rng.js"></script>
+<script src="js/hex.js"></script>
+<script src="js/map.js"></script>
+<script src="js/network.js"></script>
+<script src="js/towers.js"></script>
+<script src="js/drones.js"></script>
+<script src="js/crews.js"></script>
+<script src="js/game.js"></script>
+<script src="js/render.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

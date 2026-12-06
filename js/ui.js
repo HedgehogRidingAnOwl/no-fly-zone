@@ -1,0 +1,822 @@
+// ui.js
+// Panels, buttons, mouse and keyboard input. Talks to the game only through its methods.
+
+DD.UI = class {
+  constructor(app) {
+    this.app = app;
+    this.state = { tool: null, selected: null, selectedSite: null, hover: null, hoverError: null, hoverInfo: '', hoverTower: null };
+    this.$ = (id) => document.getElementById(id);
+    this.canvas = this.$('board');
+    this.lastPanel = '';
+    this.bindInput();
+  }
+
+  get g() { return this.app.game; }
+
+  // ---------- input ----------
+  bindInput() {
+    const cv = this.canvas;
+    const hexAt = (ev) => {
+      const r = cv.getBoundingClientRect();
+      const x = (ev.clientX - r.left) * (this.g.width / r.width);
+      const y = (ev.clientY - r.top) * (this.g.height / r.height);
+      return { ...DD.Hex.fromPixel(x, y), x, y };
+    };
+    let painting = false;
+    cv.addEventListener('pointerdown', (ev) => {
+      this.pointer = ev.pointerType;
+      if (ev.button === 2) { this.setTool(null); return; }
+      const h = hexAt(ev);
+      this.click(h.c, h.r, false, h);
+      if (this.state.tool === 'road' || this.state.tool === 'bulldoze') { painting = true; cv.setPointerCapture(ev.pointerId); }
+    });
+    cv.addEventListener('pointermove', (ev) => {
+      const h = hexAt(ev);
+      const prev = this.state.hover;
+      this.state.hover = h;
+      this.pointer = ev.pointerType;
+      this.updateHover();
+      if (painting && (!prev || prev.c !== h.c || prev.r !== h.r)) this.click(h.c, h.r, true);
+      if (ev.pointerType === 'mouse') this.hoverInspect(h);
+    });
+    cv.addEventListener('pointerup', () => { painting = false; });
+    cv.addEventListener('pointerleave', () => { this.state.hover = null; painting = false; if (this.pointer === 'mouse') this.inspect(null); });
+    cv.addEventListener('contextmenu', (ev) => { ev.preventDefault(); this.setTool(null); });
+
+    document.addEventListener('keydown', (ev) => {
+      if (ev.target.tagName === 'INPUT') return;
+      const keys = Object.keys(DD.TOWERS);
+      if (ev.key >= '1' && ev.key <= String(keys.length)) this.setTool('tower:' + keys[+ev.key - 1]);
+      else if (ev.key === 'r' || ev.key === 'R') this.setTool('road');
+      else if (ev.key === 'x' || ev.key === 'X') this.setTool('bulldoze');
+      else if (ev.key === 'Escape') { this.setTool(null); this.select(null); this.inspect(null); }
+      else if (ev.key === ' ') { ev.preventDefault(); this.launch(); }
+      else if (ev.key === 'p' || ev.key === 'P') this.app.setSpeed(this.app.speed === 0 ? 1 : 0);
+      else if ((ev.key === 't' || ev.key === 'T') && this.state.selected && ['gun', 'flak', 'missile'].includes(this.state.selected.stats.kind)) {
+        const keys = Object.keys(DD.PRIORITIES), t = this.state.selected;
+        this.g.setPriority(t, keys[(keys.indexOf(t.priority || 'auto') + 1) % keys.length]);
+        this.toast('Targeting: ' + DD.PRIORITIES[t.priority].name);
+      }
+      else return;
+      this.refresh(true);
+    });
+
+    // One delegated click handler for every panel button
+    document.addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-act]');
+      if (!b || b.disabled) return;
+      const act = b.dataset.act, arg = b.dataset.arg;
+      this.action(act, arg);
+    });
+    this.$('launchBtn').addEventListener('click', () => this.launch());
+    // Auto-launch toggle, remembered per browser
+    let auto = true;
+    try { auto = localStorage.getItem('nfz-autoplay') !== '0'; } catch (e) { /* storage blocked: default on */ }
+    this.app.autoPlay = auto;
+    this.$('autoPlay').checked = auto;
+    if (this.app.game) this.app.game.autoPlay = auto;
+    this.$('autoPlay').addEventListener('change', (ev) => {
+      const on = ev.target.checked;
+      this.app.autoPlay = on;
+      if (this.app.game) this.app.game.setAutoPlay(on);
+      try { localStorage.setItem('nfz-autoplay', on ? '1' : '0'); } catch (e) { /* fine */ }
+      this.refresh(true);
+    });
+    this.$('helpBtn').addEventListener('click', () => this.showManual('basics'));
+    this.$('speed').addEventListener('click', (ev) => {
+      const b = ev.target.closest('button');
+      if (b) this.app.setSpeed(+b.dataset.speed);
+    });
+  }
+
+  action(act, arg) {
+    const g = this.g;
+    let err = null;
+    switch (act) {
+      case 'tool': this.setTool(this.state.tool === arg ? null : arg); break;
+      case 'upgrade': err = g.upgrade(this.state.selected, +arg); break;
+      case 'sell': g.sellTower(this.state.selected); this.select(null); break;
+      case 'move': this.setTool('move'); break;
+      case 'priority': err = g.setPriority(this.state.selected, arg); break;
+      case 'rprio': err = g.setRepairPriority(this.state.selected, arg); break;
+      case 'clearwreck': err = g.clearWreck(this.state.selected); if (!err) this.select(null); break;
+      case 'support': {
+        const def = DD.SUPPORTS[arg];
+        err = g.canUseSupport(arg);
+        if (!err) {
+          if (def.target === 'none') err = g.useSupport(arg);
+          else this.setTool('support:' + arg);
+        }
+        break;
+      }
+      case 'choose': err = g.choose(+arg); if (!err) this.closeModal(); break;
+      case 'newrun': this.showStart(); break;
+      case 'retry': this.started = true; this.app.newRun(g.seed, g.daily); break;
+      case 'start': err = this.startRun(arg); break;
+      case 'copyseed': this.copySeed(); break;
+      case 'close': if (this.started) this.closeModal(); else this.showStart(); break;
+      case 'evacuate': err = g.evacuate(this.state.selectedSite); break;
+      case 'conscript': err = g.conscript(this.state.selectedSite); break;
+      case 'dismantle': err = g.dismantle(this.state.selectedSite); break;
+      case 'uninspect': this.inspect(null); break;
+      case 'manual': this.showManual(arg); break;
+      case 'depot': err = g.upgradeDepot(this.state.selectedSite); break;
+    }
+    if (err) this.toast(err);
+    this.refresh(true);
+  }
+
+  // ---------- start screen and seeds ----------
+  showStart() {
+    const today = DD.todayKey(), daily = DD.dailySeed(today);
+    let best = '';
+    try { const b = +localStorage.getItem('nfz_daily_' + today); if (b) best = ` · your best today: wave ${b}`; } catch (e) { /* fine */ }
+    const pre = this.app.hashSeed || '';
+    this.openModal('start', `<div class="start">
+      <h2>No-Fly Zone</h2>
+      <p class="lead">Hold the airspace for as long as you can. Every run is a new map, a new enemy, and new choices.</p>
+      <button class="start-opt primary" data-act="start" data-arg="daily"><b>Daily run</b><span>${today} · seed ${daily}. Same map, waves and offers for everyone today${best}.</span></button>
+      <button class="start-opt" data-act="start" data-arg="random"><b>Random run</b><span>A fresh seed. Share it afterwards so friends can try the same run.</span></button>
+      <div class="start-seed"><label for="seedInput">Play a seed</label><div class="seed-row"><input id="seedInput" inputmode="numeric" placeholder="e.g. 482913" value="${pre}"><button data-act="start" data-arg="seed">Play</button></div></div>
+      <p class="muted">Same seed + same choices = the same run. <button class="linkish" data-act="manual" data-arg="basics">Field Manual</button></p>
+    </div>`);
+    const input = this.$('seedInput');
+    if (input) input.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') this.action('start', 'seed'); });
+  }
+
+  startRun(kind) {
+    let seed, daily = null;
+    if (kind === 'daily') { daily = DD.todayKey(); seed = DD.dailySeed(daily); }
+    else if (kind === 'seed') {
+      const v = (this.$('seedInput') || {}).value || '';
+      seed = parseInt(v.replace(/\D/g, ''), 10);
+      if (!seed) return 'Type a seed number first';
+    } else seed = DD.randomSeed();
+    this.started = true;
+    this.app.newRun(seed, daily);
+    return null;
+  }
+
+  shareText() {
+    const g = this.g;
+    let link = '';
+    try { if (/^https?:$/.test(location.protocol)) link = ` ${location.origin}${location.pathname}#seed-${g.seed}`; } catch (e) { /* fine */ }
+    return `No-Fly Zone seed ${g.seed}${g.daily ? ` (daily ${g.daily})` : ''}${g.phase === 'over' ? `: I reached wave ${g.wave}` : ''}.${link}`;
+  }
+
+  copySeed() {
+    const text = this.shareText();
+    const done = () => this.toast('Copied: ' + text);
+    try { navigator.clipboard.writeText(text).then(done, () => this.toast(text)); } catch (e) { this.toast(text); }
+  }
+
+  launch() {
+    if (this.g.phase === 'build') this.g.startWave();
+    this.refresh(true);
+  }
+
+  setTool(tool) {
+    this.state.tool = tool;
+    this.updateHover();
+    this.refresh(true);
+  }
+
+  select(t) {
+    this.state.selected = t;
+    this.state.selectedSite = null;
+    this.refresh(true);
+  }
+
+  // Mouse: the info popup follows the cursor and disappears when it moves off. Touch: tap to show.
+  hoverInspect(h) {
+    const g = this.g;
+    let target = null;
+    if (!this.state.tool && g.inside(h.c, h.r)) {
+      const d = g.drones.find(d => !d.dead && Math.hypot(d.x - h.x, d.y - h.y) < 16);
+      const tile = g.tile(h.c, h.r);
+      if (d) target = { kind: 'drone', drone: d };
+      else if (tile.tower || tile.site || tile.hq || tile.crater) target = { kind: 'tile', c: h.c, r: h.r };
+    }
+    const cur = this.state.inspect;
+    const same = (!cur && !target) || (cur && target && cur.kind === target.kind && cur.drone === target.drone && cur.c === target.c && cur.r === target.r);
+    if (!same) this.inspect(target);
+  }
+
+  click(c, r, dragging, px) {
+    const g = this.g, tool = this.state.tool;
+    const mouse = this.pointer === 'mouse';
+    if (!tool && px && !mouse) {
+      // A drone under the cursor wins: inspect it
+      const d = g.drones.find(d => !d.dead && Math.hypot(d.x - px.x, d.y - px.y) < 16);
+      if (d) { this.inspect({ kind: 'drone', drone: d }); return; }
+    }
+    if (!g.inside(c, r)) { this.inspect(null); return; }
+    let err = null;
+    if (!tool) {
+      const tile = g.tile(c, r);
+      if (!mouse) {
+        const same = this.state.inspect && this.state.inspect.c === c && this.state.inspect.r === r;
+        if (same) { this.inspect(null); return; } // tap again to close
+        this.inspect({ kind: 'tile', c, r });
+      }
+      if (tile.tower) { this.select(tile.tower); return; }
+      this.state.selected = null;
+      this.state.selectedSite = tile.site || (tile.hq ? 'hq' : null);
+      this.refresh(true);
+      return;
+    }
+    this.inspect(null);
+    if (tool.startsWith('tower:')) {
+      err = g.buildTower(tool.slice(6), c, r);
+    } else if (tool === 'road') {
+      const t = g.tile(c, r);
+      if (dragging && t.road) return;
+      err = g.buildRoad(c, r);
+      if (err && dragging) err = null; // don't spam errors while painting
+    } else if (tool === 'bulldoze') {
+      const t = g.tile(c, r);
+      if (t.tower && !dragging) { this.select(t.tower); this.setTool(null); return; }
+      err = g.removeRoad(c, r);
+      if (dragging) err = null;
+    } else if (tool.startsWith('support:')) {
+      err = g.useSupport(tool.slice(8), c, r);
+      if (!err) this.setTool(null);
+    } else if (tool === 'move') {
+      err = g.moveTower(this.state.selected, c, r);
+      if (!err) this.setTool(null);
+    }
+    if (err) this.toast(err);
+    this.updateHover();
+    this.refresh(true);
+  }
+
+  updateHover() {
+    const s = this.state, g = this.g, h = s.hover;
+    s.hoverError = null; s.hoverInfo = ''; s.hoverTower = null;
+    if (!h || !g.inside(h.c, h.r)) return;
+    const tile = g.tile(h.c, h.r);
+    s.hoverTower = tile.tower;
+    const tool = s.tool;
+    if (!tool) return;
+    if (tool.startsWith('tower:')) s.hoverError = g.canBuildTower(tool.slice(6), h.c, h.r);
+    else if (tool === 'road') {
+      s.hoverError = tile.road ? 'Road' : g.canBuildRoad(h.c, h.r);
+      if (!tile.road && tile.terrain !== 'water') s.hoverInfo = `${g.roadCost(tile)} funds`;
+    } else if (tool === 'bulldoze') { s.hoverError = tile.road ? null : 'No road'; if (tile.road) s.hoverInfo = `refund ${g.roadRefund(tile)}`; }
+    else if (tool === 'move') s.hoverError = g.checkTowerSpot(h.c, h.r);
+  }
+
+  toast(msg) {
+    const el = this.$('toast');
+    el.textContent = msg;
+    el.hidden = false;
+    clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => { el.hidden = true; }, 1600);
+  }
+
+  // ---------- panels ----------
+  refresh(force) {
+    const now = performance.now();
+    if (!force && now - (this.lastRefresh || 0) < 200) return;
+    this.lastRefresh = now;
+    this.renderStats();
+    this.renderTools();
+    this.renderSelection();
+    this.renderSupports();
+    this.renderIntel();
+    this.renderLog();
+    this.renderModalState();
+    this.renderInspect();
+  }
+
+  // ---------- click-to-inspect popup on the map ----------
+  inspect(target) {
+    this.state.inspect = target;
+    this.renderInspect(true);
+  }
+
+  renderInspect() {
+    const el = this.$('inspect'), ins = this.state.inspect, g = this.g;
+    if (!ins || (ins.kind === 'drone' && ins.drone.dead) || g.phase === 'over') {
+      if (ins && ins.kind === 'drone') this.state.inspect = null;
+      el.hidden = true; el._last = null; return;
+    }
+    const html = ins.kind === 'drone' ? this.droneInfo(ins.drone) : this.tileInfo(g.tile(ins.c, ins.r));
+    const hover = this.pointer === 'mouse';
+    el.classList.toggle('hover', hover);
+    if (el._last !== html) { el.innerHTML = html + (hover ? '' : '<button class="x" data-act="uninspect" aria-label="Close">✕</button>'); el._last = html; }
+    el.hidden = false;
+    // Position next to the thing, flipped to stay inside the map
+    const p = ins.kind === 'drone' ? ins.drone : DD.Hex.center(ins.c, ins.r);
+    const cv = this.canvas, bw = cv.clientWidth, bh = cv.clientHeight;
+    const x = p.x * bw / g.width, y = p.y * bh / g.height;
+    const w = el.offsetWidth, h = el.offsetHeight;
+    el.style.left = Math.max(6, Math.min(bw - w - 6, x - w / 2)) + 'px';
+    el.style.top = (y > bh / 2 ? Math.max(6, y - h - 22) : Math.min(bh - h - 6, y + 22)) + 'px';
+  }
+
+  tileInfo(t) {
+    const g = this.g, C = DD.CONFIG, row = (k, v) => `<div class="irow"><span>${k}</span><b>${v}</b></div>`;
+    const terrain = DD.TERRAIN[t.terrain];
+    if (t.hq) {
+      return `<h4>HQ</h4><div class="ikind">Command post · supply source</div>
+        <p>Supply flows from here along your roads. Drones don't target it.</p>
+        ${row('Supply', `${g.supplyUsed()}/${g.supplyCap()}`)}
+        <p class="inote">Need more supply? Place Field Depots next to your roads.</p>`;
+    }
+    if (t.site) {
+      const s = t.site, def = DD.SITES[s.type];
+      let status;
+      if (s.kind === 'civ') status = s.destroyed ? '<b class="bad-txt">Destroyed</b>' : `<b>${Math.ceil(s.hp)}/${s.maxHp} HP</b>`;
+      else if (s.disabled) status = '<b class="bad-txt">Disabled</b>';
+      else if (s.offlineWaves > 0) status = `<b class="warn-txt">Offline ${s.offlineWaves} wave(s)</b>`;
+      else status = `<b>${Math.ceil(s.hp)}/${s.maxHp} HP</b>`;
+      const conn = s.kind === 'strat' ? row('Road link', s.connected ? '<span style="color:var(--accent)">Connected</span>' : '<span class="warn-txt">Not connected</span>') : '';
+      const bonus = s.kind === 'strat' ? `<p><b>Bonus:</b> ${def.desc}${s.connected ? '' : ' (needs a road to the HQ)'}</p>` : def.fundsPerWave ? `<p><b>Bonus:</b> +${def.fundsPerWave} funds per wave while standing.</p>` : '';
+      const lvl = s.type === 'depot' ? row('Upgrades', `${s.level || 0}/${C.depotUpgrades.length}`) : '';
+      return `<h4>${def.name}</h4><div class="ikind">${s.kind === 'civ' ? 'Civilian site · must protect' : 'Strategic site'}</div>
+        <p>${def.about || ''}</p><div class="irow"><span>Status</span>${status}</div>${conn}${lvl}${bonus}
+        <p class="inote">Targeted by ${def.targetedBy}.</p>
+        ${s.kind === 'strat' && s.disabled ? '<p class="inote">Use Engineers to bring it back.</p>' : ''}${s.type === 'depot' ? '<p class="inote">Buy depot upgrades in the side panel.</p>' : ''}`;
+    }
+    if (t.tower) {
+      const tw = t.tower, def = tw.def;
+      if (tw.wrecked) return `<h4>${def.name} (wreck)</h4><div class="ikind">${def.role}</div><p>Destroyed by drones. Engineer crews can rebuild it with its upgrades intact, or you can clear it for scrap.</p>`;
+      const path = tw.path === null ? 'No upgrades yet' : `${def.paths[tw.path].name}, tier ${tw.level}`;
+      const rec = g.stats.towers[tw.id];
+      return `<h4>${def.name}</h4><div class="ikind">${def.role}</div><p>${def.desc}</p>
+        ${row('Status', tw.supplied ? '<span style="color:var(--accent)">Supplied</span>' : '<span class="bad-txt">No supply</span>')}
+        ${row('HP', `${Math.ceil(tw.hp)}/${tw.maxHp}`)}${row('Range', `${Math.round(tw.range / g.U * 10) / 10} hexes`)}${row('Upgrades', path)}
+        ${rec ? row('Damage dealt', Math.round(rec.dmg).toLocaleString()) + row('Kills', rec.kills.toLocaleString()) : ''}
+        ${(tw.buffs || []).length ? `<div class="ibuffs">${tw.buffs.map(([txt, good]) => `<div class="${good ? 'good-txt' : 'bad-txt'}">${good ? '▲' : '▼'} ${txt}</div>`).join('')}</div>` : ''}
+        <p class="inote">Upgrades, stats and selling are in the side panel.</p>`;
+    }
+    const edge = { N: t.r === 0, S: t.r === g.map.rows - 1, W: t.c === 0, E: t.c === g.map.cols - 1 }[g.map.edge];
+    const terrainLine = `${terrain.name}${t.terrain === 'hills' ? ` · towers here get +${C.hillsRangeBonus} range` : ''}`;
+    if (t.crater) {
+      return `<h4>Cut road</h4><div class="ikind">${terrainLine}</div><p>A Termite blew this road apart. Anything that relied on it may have lost supply.</p>
+        <p class="inote">Rebuild it with the road tool (${g.roadCost(t)} funds) or send Engineers.</p>`;
+    }
+    if (t.road) {
+      const on = g.connected[t.r * g.map.cols + t.c];
+      return `<h4>Road</h4><div class="ikind">${terrainLine}</div>
+        ${row('Network', on ? '<span style="color:var(--accent)">Connected to HQ</span>' : '<span class="warn-txt">Not connected</span>')}
+        <p>Towers touching this road ${on ? 'get supply' : "won't get supply until it links back to the HQ"}.</p>
+        <p class="inote">Termites hunt for the road hex that cuts off the most. Loops make you harder to cut.</p>`;
+    }
+    const supplied = DD.Network.isSupplied(g, g.connected, t.c, t.r);
+    const effect = { plains: 'Open ground. Nothing special.', forest: 'Woodland. Fine for towers and roads, roads cost a bit more.', hills: `High ground. Towers here get +${C.hillsRangeBonus} range. Roads cost the most.`, water: "Lakes and rivers. You can't build here, but drones fly straight over." }[t.terrain];
+    return `<h4>${terrain.name}</h4><div class="ikind">Empty hex${edge ? ' · <span class="bad-txt">on the attack edge</span>' : ''}</div><p>${effect}</p>
+      ${terrain.build ? row('Road cost', `${g.roadCost(t)} funds`) + row('Tower here', supplied ? '<span style="color:var(--accent)">Would be supplied</span>' : '<span class="warn-txt">Needs a road next to it</span>') : ''}`;
+  }
+
+  droneInfo(d) {
+    const g = this.g, def = d.def;
+    const tgt = d.tgt;
+    let heading = 'Searching';
+    if (d.spoofUntil > g.time) heading = '<span style="color:#c69bff">Spoofed, flying off course</span>';
+    else if (tgt && tgt.type === 'site') heading = DD.SITES[tgt.site.type].name;
+    else if (tgt && tgt.type === 'tower') heading = tgt.tower.def.name;
+    else if (tgt && tgt.type === 'road') heading = 'A road hex (to cut it)';
+    else if (tgt && tgt.exit) heading = 'Scouting, then leaving';
+    const row = (k, v) => `<div class="irow"><span>${k}</span><b>${v}</b></div>`;
+    return `<h4 style="color:${def.color}">${def.name}</h4><div class="ikind">${def.role} · ${def.frame === 'rotor' ? 'rotorcraft' : 'fixed-wing'}, ${def.size}</div>
+      ${row('HP', `${Math.ceil(d.hp)}/${d.maxHp}`)}${row('Evasion', Math.round(g.droneEvasion(d) * 100) + '%')}${def.armor ? row('Armor', `-${def.armor} per hit`) : ''}${row('Speed', `${def.speed} hex/s`)}${row('Target', heading)}`;
+  }
+
+  setHTML(id, html) {
+    const el = this.$(id);
+    if (el._last !== html) { el.innerHTML = html; el._last = html; }
+  }
+
+  renderStats() {
+    const g = this.g;
+    const civs = g.map.sites.filter(s => s.kind === 'civ');
+    const alive = civs.filter(s => !s.destroyed).length;
+    const used = g.supplyUsed(), cap = g.supplyCap();
+    this.setHTML('stats', `
+      <div class="stat"><b>${g.wave}</b><span>Wave</span></div>
+      <div class="stat"><b>${Math.floor(g.funds)}</b><span>Funds</span></div>
+      <div class="stat ${used >= cap ? 'bad' : ''}"><b>${used}/${cap}</b><span>Supply</span></div>
+      <div class="stat ${alive <= 1 ? 'bad' : ''}"><b>${alive}/${civs.length}</b><span>Civilian sites</span></div>
+      <div class="stat"><b>${g.kills}</b><span>Kills</span></div>`);
+    const btn = this.$('launchBtn');
+    if (g.phase === 'build') {
+      btn.disabled = false;
+      btn.textContent = g.buildTimer === null ? `Launch wave ${g.wave + 1}` : `Launch wave ${g.wave + 1} (${Math.ceil(g.buildTimer)}s)`;
+    } else {
+      btn.disabled = true;
+      btn.textContent = g.phase === 'wave' ? `Wave ${g.wave} in progress` : g.phase === 'choice' ? 'Make your choice' : 'Run over';
+    }
+    for (const b of this.$('speed').children) b.classList.toggle('on', +b.dataset.speed === this.app.speed);
+  }
+
+  renderTools() {
+    const g = this.g, tool = this.state.tool;
+    const towerBtns = Object.entries(DD.TOWERS).map(([k, d], i) => {
+      const free = k === 'warden' && g.mods.freeWardens > 0;
+      const cost = g.towerCost(k), sup = g.towerSupply(k);
+      const poor = !free && g.funds < cost;
+      return `<button class="tool ${tool === 'tower:' + k ? 'on' : ''} ${poor ? 'poor' : ''}" data-act="tool" data-arg="tower:${k}" title="${d.role}. ${d.desc}${d.good ? `\nGood vs: ${d.good}\nWeak vs: ${d.bad}` : ''} (key ${i + 1})">
+        <span class="dot" style="background:${d.color}"></span><span class="nm">${d.name}</span>
+        <span class="meta ${(cost !== d.cost && d.kind !== 'depot') || sup !== d.supply ? 'mod' : ''}">${free ? 'FREE' : cost} · ${d.kind === 'depot' ? `+${DD.CONFIG.fieldDepot.supply} supply` : sup + ' supply'}</span></button>`;
+    }).join('');
+    this.setHTML('tools', `
+      <button class="tool ${tool === 'road' ? 'on' : ''}" data-act="tool" data-arg="road" title="Build roads (R). Drag to paint.">
+        <span class="dot" style="background:#d8c59a"></span><span class="nm">Road</span><span class="meta">${g.roadCost({ terrain: 'plains' })}-${g.roadCost({ terrain: 'hills' })} per hex</span></button>
+      <button class="tool ${tool === 'bulldoze' ? 'on' : ''}" data-act="tool" data-arg="bulldoze" title="Remove roads (X)">
+        <span class="dot" style="background:#6d6350"></span><span class="nm">Remove road</span><span class="meta">refunds cost</span></button>
+      ${towerBtns}`);
+  }
+
+  renderSelection() {
+    const g = this.g, t = this.state.selected;
+    if (t && t.dead) this.state.selected = null;
+    if (this.state.selected) return this.setHTML('selCard', this.towerPanel(this.state.selected));
+    const s = this.state.selectedSite;
+    if (s === 'hq') {
+      return this.setHTML('selCard', `<div class="sel-head"><h3>HQ</h3></div><p class="hint">Your supply source. Roads that connect back here carry supply to towers and sites. Drones don't target it.</p>
+        <p class="hint" style="margin-top:6px">Supply ${g.supplyUsed()}/${g.supplyCap()}. To raise the cap, place <b>Field Depots</b> (Build panel) next to a connected road, or connect and upgrade the map's Supply Depot.</p>`);
+    }
+    if (s) {
+      const def = DD.SITES[s.type];
+      const status = s.kind === 'civ'
+        ? (s.destroyed ? '<span class="bad-txt">Destroyed</span>' : `HP ${Math.ceil(s.hp)}/${s.maxHp}`)
+        : (s.disabled ? '<span class="bad-txt">Disabled: use Engineers</span>' : s.offlineWaves > 0 ? `<span class="warn-txt">Offline for ${s.offlineWaves} more wave(s)</span>` : s.connected ? `HP ${Math.ceil(s.hp)}/${s.maxHp} · <span style="color:var(--accent)">Connected</span>` : `HP ${Math.ceil(s.hp)}/${s.maxHp} · <span class="warn-txt">Not connected: build a road to it</span>`);
+      return this.setHTML('selCard', `<div class="sel-head"><h3>${def.name}</h3></div>
+        <div class="sel-role">${s.kind === 'civ' ? 'Civilian site. Lose them all and the run ends.' : 'Strategic site'}</div>
+        <p class="hint">${status}</p>${def.desc ? `<p class="hint" style="margin-top:6px">${def.desc}</p>` : ''}${s.type === 'depot' && !s.destroyed ? this.depotPanel(s) : ''}${def.fundsPerWave ? `<p class="hint">+${def.fundsPerWave} funds per wave while standing.</p>` : ''}${this.toughPanel(s)}`);
+    }
+    this.setHTML('selCard', `<h2>Selected</h2><p class="hint">Hover over anything on the map, including drones, to see what it is (tap on touch screens). Click a tower or site to show its details and upgrades here. Towers only fire when they touch a road connected to your HQ.</p>`);
+  }
+
+  // Tough calls: standing between-wave actions on sites
+  toughPanel(s) {
+    const g = this.g;
+    if (s.destroyed) return s.evacuated ? '<p class="hint">Evacuated. Its people are safe, and the site is gone for good.</p>' : '';
+    const between = g.phase === 'build';
+    const btn = (act, label, sub, err) => `<button class="tough" data-act="${act}" ${err ? 'disabled' : ''}><b>${label}</b><span>${err || sub}</span></button>`;
+    let rows = '';
+    if (s.kind === 'civ') {
+      const v = g.evacuateValue(s), last = g.map.sites.filter(o => o.kind === 'civ' && !o.destroyed).length <= 1;
+      const cost = g.conscriptCost(s);
+      rows += btn('evacuate', `Evacuate · +${v.funds} funds, +${v.supply} supply`, 'Pays more the healthier it is. The site is gone for good, but it no longer counts toward losing.',
+        !between ? 'Only between waves' : last ? "Can't evacuate your last civilian site" : null);
+      rows += btn('conscript', `Conscript workers · +${DD.CONFIG.conscript.funds} funds`, `Costs ${cost} max HP for the rest of the run. Once per wave.`,
+        !between ? 'Only between waves' : s.conscriptWave === g.wave ? 'Already done this wave' : s.hp <= cost ? 'Too damaged' : null);
+    } else {
+      const v = g.dismantleValue(s), loss = g.dismantleLoss(s);
+      rows += btn('dismantle', `Dismantle · +${v} funds`, 'Tear it down for parts. Its bonus is gone for good.',
+        !between ? 'Only between waves' : g.supplyUsed() > g.supplyCap() - loss ? 'Your towers need its supply' : null);
+    }
+    return `<div class="tough-calls"><h4>Tough calls</h4>${rows}</div>`;
+  }
+
+  depotPanel(s) {
+    const g = this.g, lvl = s.level || 0;
+    const tiers = DD.CONFIG.depotUpgrades.map((t, i) => {
+      const owned = i < lvl, next = i === lvl;
+      let btn = '';
+      if (next) { const info = g.depotUpgradeInfo(s); btn = `<button data-act="depot" ${info.error ? 'disabled' : ''}>${info.error && info.error !== 'Not enough funds' ? info.error : 'Buy ' + t.cost}</button>`; }
+      return `<div class="tier ${owned ? 'owned' : ''}"><b>${i + 1}. ${t.name}${owned ? ' ✓' : ''}</b><p>+${t.supply} supply${!next && !owned ? ` (${t.cost})` : ''}</p>${btn}</div>`;
+    }).join('');
+    return `<div style="margin-top:8px">${tiers}</div><p class="hint">Upgrades only count while the depot is connected and not disabled.</p>`;
+  }
+
+  towerPanel(t) {
+    const g = this.g, s = t.stats, def = t.def;
+    const fmt = (n) => (Math.round(n * 10) / 10).toString();
+    if (t.wrecked) {
+      const posts = g.towers.some(o => o.stats.kind === 'repair' && !o.wrecked);
+      return `<div class="sel-head"><h3>${def.name} (wreck)</h3><span style="color:${def.color}">●</span></div>
+        <p class="bad-txt">Destroyed. ${t.rebuild > 0 ? `Engineers are rebuilding it.` : posts ? 'An Engineer crew will rebuild it once a road reaches it and it is next on their list.' : 'Build an Engineer Post to rebuild it, or use the Engineers support.'}</p>
+        <p class="hint">Rebuilt towers keep their upgrades. They come back at 1 HP and get repaired from there.</p>
+        <div class="row-btns"><button data-act="clearwreck">Clear wreck · +${Math.round(t.invested * DD.CONFIG.wreckScrap)} scrap</button></div>`;
+    }
+    let stats;
+    const hpRow = `<div><span>HP</span><b>${Math.ceil(t.hp)}/${t.maxHp}</b></div>`;
+    if (s.kind === 'depot') {
+      stats = `<div><span>Supply</span><b>${t.supplied ? '+' + DD.CONFIG.fieldDepot.supply : 'none (no road)'}</b></div>${hpRow}`;
+    } else if (s.kind === 'repair') {
+      const R = s.repair, busy = g.crews.filter(c => c.post === t && c.job).length;
+      stats = `<div><span>Crews</span><b>${R.crews} (${busy} busy)</b></div><div><span>Repair</span><b>${R.rate} HP/s</b></div><div><span>Rebuild</span><b>${R.rebuild ? R.rebuild + 's' : 'instant'}</b></div><div><span>Speed</span><b>${R.speed} hex/s</b></div>${hpRow}`;
+    } else if (s.kind === 'support') {
+      const a = s.aura || {}, pct = (n) => Math.round(n * 100) + '%';
+      const bits = [a.rate > 1 ? `+${pct(a.rate - 1)} fire rate` : '', a.dmg > 1 ? `+${pct(a.dmg - 1)} damage` : '', a.range ? `+${a.range} range` : '', a.acc ? `+${pct(a.acc)} accuracy` : '',
+        a.crit ? `${pct(a.crit.chance)} crits x${a.crit.mult}${a.crit.slow ? ', slow' : ''}${a.crit.mark ? ', mark' : ''}${a.crit.stun ? ', stun' : ''}` : ''].filter(Boolean).join(' · ');
+      const served = g.towers.filter(o => o !== t && !o.wrecked && DD.Towers.isCombat(o) && Math.hypot(o.x - t.x, o.y - t.y) <= t.range).length;
+      stats = `<div><span>Aura range</span><b>${fmt(t.range / g.U)}</b></div><div><span>Towers in range</span><b>${served}</b></div>${hpRow}<div style="grid-column:1/-1"><span>Gives</span><b>${bits}</b></div>`;
+    } else if (s.kind === 'jammer') {
+      stats = `<div><span>Range</span><b>${fmt(t.range / g.U)}</b></div><div><span>Slow</span><b>${Math.round(s.jam.slow * 100)}%</b></div><div><span>Evasion</span><b>-${Math.round((1 - s.jam.evMul) * 100)}%</b></div>`;
+    } else if (s.laser) {
+      stats = `<div><span>Range</span><b>${fmt(t.range / g.U)}</b></div><div><span>Beam dps</span><b>${s.laser.dps}-${s.laser.max}</b></div><div><span>Hit</span><b>always</b></div>`;
+    } else {
+      stats = `<div><span>Range</span><b>${fmt(t.range / g.U)}</b></div><div><span>Damage</span><b>${fmt(s.dmg * t.dmgBonus)}${s.salvo > 1 ? ' x' + s.salvo : ''}${s.targets > 1 ? ' x' + s.targets : ''}</b></div><div><span>Shots/s</span><b>${fmt(s.rate)}</b></div>
+        <div><span>Accuracy</span><b>${s.accNear !== s.accFar ? `${Math.round(Math.min(0.99, t.acc * s.accFar) * 100)}% far, ${Math.round(Math.min(0.99, t.acc * s.accNear) * 100)}% close` : Math.round(t.acc * 100) + '%'}</b></div><div><span>Tracking</span><b>${Math.round(s.tracking * 100)}%</b></div><div><span>HP</span><b>${Math.ceil(t.hp)}/${t.maxHp}</b></div>`;
+    }
+    const paths = def.paths.map((p, pi) => {
+      const locked = t.path !== null && t.path !== pi;
+      const tiers = p.tiers.map((tier, ti) => {
+        const owned = t.path === pi && ti < t.level;
+        const next = !locked && ti === t.level;
+        let btn = '';
+        if (next) {
+          const info = g.upgradeInfo(t, pi);
+          btn = `<button data-act="upgrade" data-arg="${pi}" ${info.error ? 'disabled' : ''}>${info.error && info.error !== 'Not enough funds' ? info.error : 'Buy ' + g.tierCost(tier)}</button>`;
+        }
+        return `<div class="tier ${owned ? 'owned' : ''} ${ti === 3 ? 'unique' : ''}"><b>${ti + 1}. ${tier.name}${owned ? ' ✓' : ''}</b><p>${tier.desc}${!next && !owned ? ` (${g.tierCost(tier)})` : ''}</p>${btn}</div>`;
+      }).join('');
+      return `<div class="path ${locked ? 'locked' : ''}"><h4>${p.name}</h4>${tiers}</div>`;
+    }).join('');
+    return `<div class="sel-head"><h3>${def.name}</h3><span style="color:${def.color}">●</span></div>
+      <div class="sel-role">${def.role}. ${def.desc}</div>
+      ${def.good ? `<div class="sel-role matchup"><span class="good-txt">Good vs:</span> ${def.good}<br><span class="bad-txt">Weak vs:</span> ${def.bad}</div>` : ''}
+      ${t.supplied ? '' : '<p class="bad-txt">No supply: this tower needs to touch a road connected to the HQ.</p>'}
+      ${t.jammedUntil > g.time ? `<p class="bad-txt">Jammed for ${Math.ceil(t.jammedUntil - g.time)}s more.</p>` : ''}
+      <div class="kv">${stats}</div>
+      ${s.kind === 'repair' ? `<div class="prio"><span>Crews fix</span>${Object.entries(DD.REPAIR.priorities).map(([k, p]) => `<button class="${(t.repairPriority || 'nearest') === k ? 'on' : ''}" data-act="rprio" data-arg="${k}" title="${p.desc}">${p.name}</button>`).join('')}</div>` : ''}
+      ${!['gun', 'flak', 'missile'].includes(s.kind) && !s.hijack && !s.spoof ? '' : `<div class="prio"><span>Target</span>${Object.entries(DD.PRIORITIES).map(([k, p]) => `<button class="${(t.priority || 'auto') === k ? 'on' : ''}" data-act="priority" data-arg="${k}" title="${p.desc}">${p.name}</button>`).join('')}</div>`}
+      <div class="row-btns"><button data-act="sell">Sell for ${g.sellValue(t)}</button>${s.canMove ? `<button data-act="move" ${g.phase !== 'build' ? 'disabled' : ''}>Move</button>` : ''}</div>
+      ${t.aura && (t.aura.acc || t.aura.rate > 1 || t.aura.dmg > 1 || t.aura.range || t.aura.crit) ? `<p class="hint" style="color:#7dffd8">Boosted by an Overseer FCR.</p>` : ''}
+      ${paths ? `<div class="paths">${paths}</div>` : ''}`;
+  }
+
+  renderSupports() {
+    const g = this.g;
+    this.setHTML('supports', Object.entries(DD.SUPPORTS).map(([k, s]) => {
+      const err = g.canUseSupport(k);
+      const cd = g.supportCd[k];
+      const on = this.state.tool === 'support:' + k;
+      return `<button class="support ${on ? 'on' : ''}" data-act="support" data-arg="${k}" ${err && err !== 'Not now' && !on ? 'disabled' : ''} title="${s.desc}">
+        <span><b>${s.name}</b> · ${g.supportCost(k)}<small>${on ? 'Click the map to place it (right-click cancels)' : s.desc}</small></span>
+        <span class="cd">${cd > 0 ? Math.ceil(cd) + 's' : err === 'Needs a connected Airfield' ? 'locked' : ''}</span></button>`;
+    }).join(''));
+  }
+
+  renderIntel() {
+    const g = this.g;
+    const lines = [];
+    const show = (w, full) => {
+      const p = g.planFor(w);
+      const counts = full ? Object.entries(p.counts).map(([k, n]) => `${n} ${DD.DRONES[k].name}`).join(', ') : '';
+      return `<div class="intel-row"><b>Wave ${w}:</b> ${p.theme}${counts ? ' · ' + counts : ''}</div>`;
+    };
+    const next = g.phase === 'wave' ? g.wave + 1 : g.wave + 1;
+    if (g.mods.intelWaves > 0) for (let i = 0; i < 3; i++) lines.push(show(next + i, true));
+    else lines.push(show(next, false));
+    const edge = { N: 'north', S: 'south', E: 'east', W: 'west' }[g.map.edge];
+    const C = DD.CONFIG, nextChoice = Math.ceil((g.wave + 1) / C.choiceEvery) * C.choiceEvery, nextBoss = Math.ceil((g.wave + 1) / C.bossEvery) * C.bossEvery;
+    const edge2 = { N: 'north', S: 'south', E: 'east', W: 'west' }[g.secondEdge()];
+    const front = g.secondEdgeActive(g.wave + (g.phase === 'wave' ? 0 : 1)) ? ` and the <b>${edge2}</b>` : '';
+    lines.push(`<div class="intel-row">Drones attack from the <b>${edge}</b>${front} edge. ${front ? '' : `From wave ${C.secondEdgeWave} they also come from the ${edge2}. `}Next choices after wave <b>${nextChoice}</b>, next boss wave <b>${nextBoss}</b>.</div>`);
+    const cmd = DD.COMMANDERS.find(c => c.id === g.commander);
+    if (cmd) lines.push(`<div class="intel-row"><b>${cmd.name}</b>: <span class="perk">${cmd.perk}</span> · <span class="drawback">${cmd.drawback}</span></div>`);
+    for (const id of g.doctrines) { const d = DD.DOCTRINES.find(x => x.id === id); lines.push(`<div class="intel-row"><b>${d.name}</b>: <span class="perk">${d.perk}</span> · <span class="drawback">${d.drawback}</span></div>`); }
+    const tc = {};
+    for (const id of g.threats) tc[id] = (tc[id] || 0) + 1;
+    for (const id in tc) { const t = DD.THREATS.find(x => x.id === id); lines.push(`<div class="intel-row"><b class="bad-txt">${t.name}${tc[id] > 1 ? ' x' + tc[id] : ''}</b>: ${t.desc}</div>`); }
+    lines.push(`<div class="intel-row seed-line">Seed <b>${g.seed}</b>${g.daily ? ` · daily ${g.daily}` : ''} <button class="linkish" data-act="copyseed">Copy to share</button></div>`);
+    if (g.mods.freeWardens) lines.push(`<div class="intel-row" style="color:var(--accent)">Free Warden Team ready to place.</div>`);
+    if (g.mods.nightNext) lines.push(`<div class="intel-row warn-txt">Next wave is at night: tower ranges -1.</div>`);
+    this.setHTML('intel', lines.join(''));
+  }
+
+  renderLog() {
+    this.setHTML('log', this.g.messages.map(m => `<li class="${m.kind}">${m.text}</li>`).join(''));
+  }
+
+  // ---------- modals ----------
+  renderModalState() {
+    const g = this.g;
+    const busy = this.modalKind === 'start' || this.modalKind === 'manual';
+    if (g.phase === 'choice' && g.pending.length && !busy) {
+      const ch = g.pending[0], key = `choice:${g.wave}:${g.pending.length}`;
+      if (this.modalKind !== key) this.openModal(key, this.choiceHTML(ch), ch.kind === 'event' ? '' : 'mid');
+    }
+    if (g.phase === 'over' && this.modalKind !== 'over' && this.modalKind !== 'start') this.openModal('over', this.recapHTML(), 'mid');
+  }
+
+  choiceHTML(ch) {
+    const g = this.g;
+    const total = g.wave === 0 ? 1 : 3, step = total - g.pending.length + 1;
+    const head = g.wave === 0 ? `Seed ${g.seed}${g.daily ? ' · daily ' + g.daily : ''}` : `Wave ${g.wave} briefing · ${step} of ${total}`;
+    const cards = ch.options.map((o, i) => {
+      const poor = o.cost && g.funds < o.cost;
+      const kindCls = ch.kind === 'threat' ? 'threat' : '';
+      return `<button class="ccard ${kindCls}" data-act="choose" data-arg="${i}" ${poor ? 'disabled' : ''}>
+        <b>${o.label}${o.count ? ` (again: x${o.count + 1})` : ''}</b>
+        ${o.perk ? `<span class="perk">+ ${o.perk}</span>` : ''}${o.drawback ? `<span class="drawback">${ch.kind === 'threat' ? '' : '− '}${o.drawback}</span>` : ''}
+        ${poor ? '<span class="drawback">Not enough funds</span>' : ''}</button>`;
+    }).join('');
+    return `<div class="choice-head"><span class="eyebrow">${head}</span><h2>${ch.title}</h2><p>${ch.text}</p></div>
+      <div class="choice-grid n${ch.options.length}">${cards}</div>`;
+  }
+
+  recapHTML() {
+    const g = this.g, st = g.stats;
+    const recs = Object.values(st.towers);
+    const best = recs.sort((a, b) => b.kills - a.kills || b.dmg - a.dmg)[0];
+    const fmt = (n) => Math.round(n).toLocaleString('en-US');
+    const towerLine = best && best.kills
+      ? `<b>${best.name}</b>${best.path !== null ? ` (${DD.TOWERS[best.type].paths[best.path].name}, tier ${best.level})` : ''}, built before wave ${best.wave}: <b>${best.kills}</b> kills, ${fmt(best.dmg)} damage. ${best.fate === 'standing' ? 'Still standing at the end.' : best.fate === 'sold' ? 'You sold it.' : 'It was ' + best.fate + '.'}`
+      : 'None of your towers scored a kill.';
+    const by = Object.entries(st.civDmgBy).sort((a, b) => b[1] - a[1]);
+    const totalCiv = by.reduce((a, [, v]) => a + v, 0);
+    const lf = st.lastFall;
+    let killer = 'Your last civilian site fell.';
+    if (lf) killer = `The last civilian site, the <b>${lf.site}</b>, fell to a <b>${lf.by ? DD.DRONES[lf.by].name : 'drone'}</b> in wave ${lf.wave}.`;
+    if (by.length) killer += ` Over the whole run, <b>${DD.DRONES[by[0][0]].name}s</b> did the most damage to civilian sites (${Math.round(by[0][1] / totalCiv * 100)}%)${by[1] ? `, then ${DD.DRONES[by[1][0]].name}s (${Math.round(by[1][1] / totalCiv * 100)}%)` : ''}.`;
+    const cmd = DD.COMMANDERS.find(c => c.id === g.commander);
+    const docs = g.doctrines.map(id => DD.DOCTRINES.find(d => d.id === id).name).join(', ') || 'none';
+    const thr = g.threats.map(id => DD.THREATS.find(t => t.id === id).name).join(', ') || 'none';
+    const top = recs.filter(r => r.kills).slice(0, 5).map(r => `<tr><td>${r.name}${r.level ? ` · T${r.level}` : ''}</td><td>${r.kills}</td><td>${fmt(r.dmg)}</td><td>${r.fate}</td></tr>`).join('');
+    return `<div class="recap">
+      <span class="eyebrow">Run over · seed ${g.seed}${g.daily ? ' · daily ' + g.daily : ''}</span>
+      <div class="score"><b>Wave ${g.wave}</b><span>${g.kills} drones shot down · ${fmt(st.fundsEarned)} funds in bounties</span></div>
+      <h3>Best tower</h3><p>${towerLine}</p>
+      <h3>What got you</h3><p>${killer}</p>
+      <h3>Your run</h3>
+      <p><b>Commander:</b> ${cmd ? `${cmd.name}, ${cmd.title}` : 'none'}<br><b>Doctrines:</b> ${docs}<br><b>Enemy escalations:</b> ${thr}${st.evacuated.length ? `<br><b>Evacuated:</b> ${st.evacuated.join(', ')}` : ''}</p>
+      ${top ? `<div class="scroll"><table><thead><tr><th>Top towers</th><th>Kills</th><th>Damage</th><th>Fate</th></tr></thead><tbody>${top}</tbody></table></div>` : ''}
+      <p class="seed">Best ${g.daily ? 'today' : 'in this browser'}: wave ${g.best || g.wave}. Same seed + same choices = the same run.</p>
+      <div class="row-btns"><button class="big-btn" data-act="newrun">New run</button><button data-act="retry">Retry this seed</button><button data-act="copyseed">Copy seed to share</button></div>
+    </div>`;
+  }
+
+  openModal(kind, html, wide) {
+    this.modalKind = kind;
+    this.$('modalBody').className = 'modal' + (wide === true ? ' wide' : wide ? ' ' + wide : '');
+    this.$('modalBody').innerHTML = html;
+    this.$('modal').hidden = false;
+  }
+
+  closeModal() {
+    this.modalKind = null;
+    this.$('modal').hidden = true;
+  }
+
+  // ---------- Field Manual (how to play) ----------
+  // Built from the same data the game uses, so it never goes out of date.
+  showManual(tab = 'basics') {
+    const tabs = { basics: 'Basics', supply: 'Roads & supply', towers: 'Towers', drones: 'Drones', run: 'Run choices', supports: 'Supports & tough calls', controls: 'Controls' };
+    const nav = Object.entries(tabs).map(([k, v]) => `<button class="${k === tab ? 'on' : ''}" data-act="manual" data-arg="${k}">${v}</button>`).join('');
+    const body = this['manual_' + tab]();
+    const first = !this.started;
+    this.openModal('manual', `<div class="man-head"><h2>Field Manual</h2><button class="ghost" data-act="close" aria-label="Close">✕</button></div>
+      <nav class="man-tabs">${nav}</nav><div class="man-body">${body}</div>
+      <div class="row-btns"><button class="big-btn" data-act="close">${first ? 'Back' : 'Back to the map'}</button></div>`, true);
+    this.$('modalBody').scrollTop = 0;
+  }
+
+  manual_basics() {
+    const C = DD.CONFIG;
+    return `<p class="lead">You run air defense for a region under drone attack. Drones come from one edge of the map. Survive as many waves as you can. <b>The run ends when every civilian site has fallen.</b> Your score is the wave you reach.</p>
+      <h3>Your first minute</h3>
+      <ol>
+        <li><b>Find your HQ</b>, the blue star. It's where supply comes from.</li>
+        <li><b>Build roads</b> (press R, then click or drag) out from the HQ toward the towns (houses) and the Supply Depot (diamond marked D).</li>
+        <li><b>Place towers right next to a road.</b> A tower only fires if it touches a road connected back to the HQ. A red slash means it has no supply.</li>
+        <li><b>Connect the Supply Depot</b> early. It raises your supply cap and pays funds every wave.</li>
+        <li><b>Launch wave 1</b> when you're ready. The first build phase has no clock.</li>
+      </ol>
+      <h3>How a run flows</h3>
+      <ul>
+        <li><b>Build phase:</b> lay roads, place, upgrade and sell towers. With <b>Auto-launch</b> on, the next wave starts ${C.autoLaunchDelay} seconds after the last one ends. Untick it and the game waits between waves until you hit Launch.</li>
+        <li><b>Wave:</b> drones spawn anywhere along the red edge. Towers fire on their own. Use supports when things get tight. You can still build mid-wave.</li>
+        <li><b>Payout:</b> ${C.waveIncomeBase} + ${C.waveIncomePerWave} x wave funds, plus site bonuses. Towers fully repair.</li>
+        <li><b>Choices:</b> you pick a commander at the start. Then every ${C.choiceEvery} waves you pick a doctrine card, choose which enemy escalation you face, and answer an event. See Run choices.</li>
+        <li><b>Boss:</b> every ${C.bossEvery}th wave brings Hivemothers, one more each time.</li>
+        <li><b>Second front:</b> from wave ${C.secondEdgeWave}, every other group of drones comes from a second edge. It glows faintly a few waves before it opens.</li>
+        <li><b>Tough calls:</b> between waves you can click a site to evacuate it, conscript its workers, or dismantle it for funds.</li>
+        <li><b>Seeds:</b> the same seed and the same choices give the same run. Play the daily run, or share your seed from the Intel panel.</li>
+      </ul>
+      <h3>Reading the map</h3>
+      <ul>
+        <li><b>Houses</b> are civilian sites (T town, H hospital, P power plant). Protect them.</li>
+        <li><b>Diamonds</b> are strategic sites (D depot, R radar, A airfield). They only help once a road reaches them.</li>
+        <li><b>Hills</b> (chevrons) give towers +${C.hillsRangeBonus} range. <b>Water</b> can't be built on, but drones fly over it.</li>
+        <li>Pips under a tower show its upgrade tier. A gold star means it holds a unique tier 4.</li>
+        <li><b>Hover over anything on the map</b> (a site, the HQ, a tower, a cut road or even a drone) to see what it is and what it does. Click a tower or site for its upgrades. On touch screens, tap.</li>
+      </ul>`;
+  }
+
+  manual_supply() {
+    const C = DD.CONFIG;
+    const sites = Object.values(DD.SITES).map(s => `<tr><td><b>${s.name}</b></td><td>${s.kind === 'civ' ? 'Civilian' : 'Strategic'}</td><td>${s.hp}</td><td>${s.desc || (s.fundsPerWave ? `+${s.fundsPerWave} funds per wave while standing` : 'Must be protected')}</td></tr>`).join('');
+    const terrain = Object.entries(DD.TERRAIN).map(([k, t]) => `<tr><td><b>${t.name}</b></td><td>${t.build ? 'Yes' : 'No'}</td><td>${C.roadCost[k] ? C.roadCost[k] + ' funds' : 'No roads'}</td><td>${k === 'hills' ? `+${C.hillsRangeBonus} tower range` : k === 'water' ? 'Drones fly over it' : '—'}</td></tr>`).join('');
+    return `<p class="lead">You have two resources. <b>Funds</b> pay for roads, towers and upgrades. <b>Supply</b> is a cap on how many towers you can run at once: every tower uses some, upgrades don't.</p>
+      <h3>Roads carry supply</h3>
+      <ul>
+        <li>The network is every road connected to the HQ. Sites join the network once a road reaches them.</li>
+        <li>A tower must <b>touch</b> a connected road (or the HQ or a connected site) to fire.</li>
+        <li>Roads cost funds per hex by terrain. Misclicked? Remove it (X) for a <b>full refund</b> if you built it this build phase or this wave, or ${Math.round(C.roadRefundOld * 100)}% back for older roads.</li>
+        <li><b>Termites</b> cut the road that hurts you most. A cut road shows as a crater: rebuild it at normal cost, or use Engineers. Loops of road keep towers supplied when one hex is cut.</li>
+      </ul>
+      <h3>Raising your supply cap</h3>
+      <ul>
+        <li>Base cap: <b>${C.baseSupply}</b>.</li>
+        <li><b>Connect the Supply Depot:</b> +${C.depotSupply}.</li>
+        <li><b>Upgrade the Supply Depot</b> (click it): ${C.depotUpgrades.map(t => `+${t.supply} for ${t.cost}`).join(', ')}. Cheap, but only counts while the depot is connected and not disabled.</li>
+        <li><b>Place Field Depots</b> (Build panel): +${C.fieldDepot.supply} supply each while they touch a connected road. The first costs ${DD.TOWERS.fielddepot.cost}, each one after costs ${C.fieldDepot.costStep} more. Drones can destroy them, so keep them covered.</li>
+        <li>Some events also give supply.</li>
+      </ul>
+      <h3>Sites</h3>
+      <p>Civilian sites that reach 0 HP are gone for good. Strategic sites at 0 HP are <b>disabled</b> until you repair them with Engineers.</p>
+      <div class="scroll"><table><thead><tr><th>Site</th><th>Type</th><th>HP</th><th>Effect</th></tr></thead><tbody>${sites}</tbody></table></div>
+      <h3>Terrain</h3>
+      <div class="scroll"><table><thead><tr><th>Terrain</th><th>Towers</th><th>Road cost</th><th>Effect</th></tr></thead><tbody>${terrain}</tbody></table></div>`;
+  }
+
+  manual_towers() {
+    const pct = (n) => Math.round(n * 100) + '%';
+    const cards = Object.entries(DD.TOWERS).map(([k, t], i) => {
+      const stats = t.kind === 'depot' ? `+${DD.CONFIG.fieldDepot.supply} supply while connected · HP ${t.hp} · uses no supply`
+        : t.kind === 'repair' ? `${t.repair.crews} crew · repairs ${t.repair.rate} HP/s · rebuilds a wreck in ${t.repair.rebuild}s · drives ${t.repair.speed} hex/s`
+        : t.kind === 'support' ? `Aura range ${t.range} · towers in range +${pct(t.aura.acc)} accuracy · upgrades add fire rate, damage and range, or crits`
+        : t.kind === 'jammer'
+        ? `Range ${t.range} · slows drones ${pct(t.jam.slow)} · halves their evasion`
+        : `Range ${t.range}${t.minRange ? ` (min ${t.minRange})` : ''} · ${t.dmg} dmg${t.splash ? ' splash' : ''} · ${t.rate}/s · accuracy ${t.accNear ? `${pct(Math.min(0.99, t.acc * t.accFar))} at max range, ${pct(Math.min(0.99, t.acc * t.accNear))} point-blank` : pct(t.acc)} · tracking ${pct(t.tracking)}${t.trackNear ? ` (+${pct(t.trackNear)} up close)` : ''}`;
+      const paths = t.paths.map(p => `<div><h4>${p.name}</h4><ol>${p.tiers.map((tier, ti) => `<li><b>${tier.name}</b>${ti === 3 ? ' <span class="uniq">UNIQUE</span>' : ''} · ${tier.cost}<br><span>${tier.desc}</span></li>`).join('')}</ol></div>`).join('');
+      return `<section class="man-card"><div class="man-card-head"><span class="dot" style="background:${t.color}"></span><b>${t.name}</b><span class="muted">${t.role} · key ${i + 1}</span><span class="cost">${t.cost} funds · ${t.supply} supply</span></div>
+        <p>${t.desc}</p>${t.good ? `<p class="matchup"><span class="good-txt">Good vs:</span> ${t.good}<br><span class="bad-txt">Weak vs:</span> ${t.bad}</p>` : ''}<p class="muted">${stats}</p><div class="man-paths">${paths}</div></section>`;
+    }).join('');
+    return `<p class="lead">Every shot rolls to hit: <b>hit chance = accuracy x (1 - evasion x (1 - tracking))</b>. Guns have low tracking, so nimble drones dodge them. Missiles and lasers track well and mostly ignore evasion.</p>
+      <p class="lead"><b>No tower does everything.</b> Each one is great at one job and has a real weakness, and wave themes (Swarm, Strike, Hunter, Armored, Mixed) lean on those weaknesses. Check the Intel panel for what's coming and build a mix.</p>
+      <ul>
+        <li>Each tower has <b>two upgrade paths</b>. Buying the first tier of one locks the other for that tower.</li>
+        <li><b>Targeting:</b> click a tower to set who it shoots first: ${Object.values(DD.PRIORITIES).map(p => `<b>${p.name}</b> (${p.desc.charAt(0).toLowerCase() + p.desc.slice(1)})`).join(', ')}. Press T to cycle.</li>
+        <li><b>Tier 4 is unique:</b> only one tower on the whole map can hold each tier 4. Sell or lose that tower and it frees up.</li>
+        <li>Towers have HP. After each wave they recover ${Math.round(DD.CONFIG.postWaveRepair * 100)}% of it. Engineer Posts do the rest. A destroyed tower leaves a <b>wreck</b>: Engineer crews can rebuild it with its upgrades (a few seconds to get it back to 1 HP, then normal repair), or you can clear it for ${Math.round(DD.CONFIG.wreckScrap * 100)}% scrap. Selling refunds ${Math.round(DD.CONFIG.sellRefund * 100)}%.</li>
+        <li><b>Engineer crews</b> only work while a wave is on, and only travel on roads (and through sites and the HQ). When several posts could take a job, the crew that would get there first takes it, even from a crew already on its way. They can fix cut roads, but can't reach anything past one. They never repair civilian sites. Set what they fix first on the post: ${Object.values(DD.REPAIR.priorities).map(p => `<b>${p.name}</b> (${p.desc.charAt(0).toLowerCase() + p.desc.slice(1)})`).join(', ')}.</li>
+        <li><b>Overseer FCR</b> boosts combat towers in its aura. Several Overseers don't stack: each tower takes the best bonus on offer. Crits can slow, mark (+30% damage taken) or stun drones.</li>
+        <li>A connected Radar gives towers within ${DD.CONFIG.radarRadius} hexes +${DD.CONFIG.radarRangeBonus} range and +${pct(DD.CONFIG.radarAccBonus)} accuracy.</li>
+      </ul>${cards}`;
+  }
+
+  manual_drones() {
+    const how = {
+      hornet: 'Dives the nearest structure, towers included, weaving to dodge gunfire. Comes in swarms. With a Watcher overhead it goes for your most expensive tower.',
+      mimic: 'A decoy that looks like a Lance on radar. SAMs waste missiles on it unless your Radar is connected. Does no damage.',
+      kestrel: 'Hunts the most expensive tower it can see within 6 hexes. Otherwise it heads for a town, scanning as it flies.',
+      watcher: 'A scout. Gives nearby drones +15% evasion. Flies a loop and leaves: if it escapes, the next wave is 10% bigger.',
+      lance: 'Picks a civilian site (bigger ones more often) and comes in at an angle. Hard-hitting and slow to turn.',
+      mule: 'Goes for strategic sites, preferring connected ones. Plans a route around your tower coverage, then hovers and bombs.',
+      termite: 'Cuts the road hex that would cut off the most towers and sites. Hovers for 2s to do it.',
+      hivemother: 'Boss. Flies slowly at your healthiest civilian site, launching 4 Hornets every 6 seconds.',
+    };
+    const cards = Object.entries(DD.DRONES).map(([k, d]) => `<section class="man-card"><div class="man-card-head"><span class="dot" style="background:${d.color}"></span><b>${d.name}</b><span class="muted">${d.role}</span><span class="cost">${d.boss ? 'Boss' : 'From wave ' + d.unlock}</span></div>
+      <div class="drone-stats"><span>${d.frame === 'rotor' ? 'Rotorcraft' : 'Fixed-wing'}, ${d.size}</span><span>Speed <b>${d.speed}</b></span><span>HP <b>${d.hp}</b></span><span>Evasion <b>${Math.round(d.evasion * 100)}%</b></span>${d.armor ? `<span>Armor <b>${d.armor}</b></span>` : ''}<span>Damage <b>${d.dmg || 'none'}</b></span><span>Bounty <b>${d.bounty}</b></span></div>
+      <p>${how[k] || ''}</p></section>`).join('');
+    return `<p class="lead"><b>Armor</b> comes off every bullet, shell and missile hit (never more than ${Math.round((1 - DD.CONFIG.armorMinShare) * 100)}% of it), so fast small-caliber guns struggle against armored drones. Lasers and flak clouds ignore armor.</p>
+      <p class="lead">Drones fly over everything and don't follow a path. Each type picks its own target and its own way there. <b>Rotorcraft</b> turn on the spot and can hover. <b>Fixed-wing</b> drones swing wide and circle back.</p>
+      ${cards}
+      <p class="muted">Speed is in hexes per second. Waves get bigger every round, and from wave ${DD.CONFIG.hpScaleFromWave} drones gain ${Math.round(DD.CONFIG.hpScalePerWave * 100)}% HP per wave.</p>`;
+  }
+
+  manual_supports() {
+    const sup = Object.values(DD.SUPPORTS).map(s => `<tr><td><b>${s.name}</b></td><td>${s.cost}</td><td>${s.cd}s</td><td>${s.desc}</td></tr>`).join('');
+    const ev = DD.EVENTS.map(e => `<tr><td><b>${e.title}</b></td><td>${e.a.label}</td><td>${e.b.label}</td></tr>`).join('');
+    const C = DD.CONFIG;
+    return `<p class="lead">Supports are call-ins you can use any time except while a choice is on screen. Click one, then click the map if it needs a target. A connected Airfield cuts all cooldowns by ${Math.round((1 - DD.CONFIG.airfieldCooldownMul) * 100)}%.</p>
+      <div class="scroll"><table><thead><tr><th>Support</th><th>Cost</th><th>Cooldown</th><th>Effect</th></tr></thead><tbody>${sup}</tbody></table></div>
+      <h3>Tough calls</h3>
+      <p>Standing options between waves. Click a site and look under <b>Tough calls</b>.</p>
+      <ul>
+        <li><b>Evacuate</b> a civilian site: up to +${C.evacuate.funds} funds and +${C.evacuate.supply} supply, scaled by how much HP it has left. It's gone for good, but it no longer counts toward losing. You can't evacuate your last one.</li>
+        <li><b>Conscript workers</b> at a civilian site: +${C.conscript.funds} funds, but it permanently loses ${Math.round(C.conscript.hpCost * 100)}% of its max HP. Once per site per wave.</li>
+        <li><b>Dismantle</b> a strategic site: +${C.dismantle.funds} funds (plus half of any depot upgrades). Its bonus is gone for good.</li>
+      </ul>
+      <h3>Events</h3>
+      <p>Every ${C.choiceEvery} waves, after your doctrine and escalation picks, you draw one of these and pick an option.</p>
+      <div class="scroll"><table><thead><tr><th>Event</th><th>Option A</th><th>Option B</th></tr></thead><tbody>${ev}</tbody></table></div>`;
+  }
+
+  manual_run() {
+    const C = DD.CONFIG;
+    const rows = (list, f) => list.map(f).join('');
+    const cmd = rows(DD.COMMANDERS, c => `<tr><td><b>${c.name}</b><br><span class="muted">${c.title}</span></td><td class="perk">${c.perk}</td><td class="drawback">${c.drawback}</td></tr>`);
+    const doc = rows(DD.DOCTRINES, d => `<tr><td><b>${d.name}</b></td><td class="perk">${d.perk}</td><td class="drawback">${d.drawback}</td></tr>`);
+    const thr = rows(DD.THREATS, t => `<tr><td><b>${t.name}</b></td><td>${t.desc}${t.stack ? ' <span class="muted">(can stack)</span>' : ''}</td></tr>`);
+    return `<p class="lead">Each run is shaped by a few big decisions. They never come every round: you pick a commander at the start, then every <b>${C.choiceEvery} waves</b> you get a briefing with three choices. Bosses arrive every <b>${C.bossEvery} waves</b>.</p>
+      <ul>
+        <li><b>Same seed + same choices = the same run.</b> The map, every wave, and every card you're offered come from the seed and the picks you've made, never from how a fight happened to go.</li>
+        <li><b>Daily run:</b> one seed per day, the same for everyone. Compare how far you got.</li>
+      </ul>
+      <h3>Commanders</h3><p>You're offered 3 at the start of a run. Each one lasts the whole run.</p>
+      <div class="scroll"><table><thead><tr><th>Commander</th><th>Perk</th><th>Drawback</th></tr></thead><tbody>${cmd}</tbody></table></div>
+      <h3>Doctrine cards</h3><p>Every ${C.choiceEvery} waves, pick 1 of 3. Each card can be taken once per run.</p>
+      <div class="scroll"><table><thead><tr><th>Card</th><th>Perk</th><th>Drawback</th></tr></thead><tbody>${doc}</tbody></table></div>
+      <h3>Enemy escalations</h3><p>Every ${C.choiceEvery} waves the enemy gets stronger. You see 2 and choose which one you face. They last the rest of the run.</p>
+      <div class="scroll"><table><thead><tr><th>Escalation</th><th>Effect</th></tr></thead><tbody>${thr}</tbody></table></div>`;
+  }
+
+  manual_controls() {
+    const keys = [
+      ['1 to 9', 'Pick a tower to place'], ['R', 'Road tool (click or drag to paint)'], ['X', 'Remove road tool'],
+      ['Space', 'Launch the next wave'], ['T', 'Cycle the selected tower\'s targeting mode'], ['P', 'Pause or resume'], ['Esc / right-click', 'Cancel the current tool'],
+      ['Click a tower', 'Stats, upgrades, sell'], ['Hover anything on the map', 'Info popup (tap on touch screens)'], ['Click a site', 'Status, Supply Depot upgrades'], 
+    ];
+    return `<div class="scroll"><table><tbody>${keys.map(([k, v]) => `<tr><td><kbd>${k}</kbd></td><td>${v}</td></tr>`).join('')}</tbody></table></div>
+      <p class="muted">Start a run from a seed with the start screen (New run), or add <b>#seed-12345</b> to the page address. Your best wave is saved in this browser.</p>`;
+  }
+};
