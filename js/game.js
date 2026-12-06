@@ -56,6 +56,7 @@ DD.Game = class {
     this.stats = { towers: {}, civDmgBy: {}, lastFall: null, evacuated: [], fundsEarned: 0 };
     this.pending = [this.commanderOffer()];
     this.afterChoiceTimer = null;
+    this.tick = 0; this.replayLog = []; // see replay.js
 
     DD.Network.apply(this);
     this.computeThreat();

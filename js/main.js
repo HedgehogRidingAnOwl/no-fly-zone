@@ -50,5 +50,6 @@ DD.App = class {
 };
 
 // Start once the page is ready (works whether or not the DOM has already loaded).
-if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', () => { DD.app = new DD.App(); });
-else DD.app = new DD.App();
+const boot = () => { DD.app = new DD.App(); if (DD.Online) DD.Online.init(); };
+if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', boot);
+else boot();

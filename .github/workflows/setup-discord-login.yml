@@ -1,0 +1,25 @@
+# Sets up "Continue with Discord" so the game only learns each player's Discord account ID (no email, username or picture).
+# Run it by hand: Actions > Set up Discord sign-in > Run workflow. Running it again is safe; it updates the settings.
+# Needs four repository secrets (Settings > Secrets and variables > Actions): SUPABASE_URL and SUPABASE_SERVICE_KEY
+# (the same ones the run checker uses), plus DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET from the Discord Developer Portal.
+name: Set up Discord sign-in
+on:
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Create or update the Discord provider
+        run: node tools/setup-discord-login.js
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          DISCORD_CLIENT_ID: ${{ secrets.DISCORD_CLIENT_ID || vars.DISCORD_CLIENT_ID }}
+          DISCORD_CLIENT_SECRET: ${{ secrets.DISCORD_CLIENT_SECRET }}

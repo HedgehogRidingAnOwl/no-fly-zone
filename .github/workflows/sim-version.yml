@@ -1,0 +1,24 @@
+# Fails a push when the game rules changed how runs play out but SIM_VERSION (js/replay.js) wasn't bumped.
+# Without the bump, runs already uploaded would fail their check. Fix: bump DD.SIM_VERSION, run
+# node tools/snapshot-sim.js and commit the new sim/ file.
+name: Sim version
+on:
+  push:
+    paths: ["js/**", "sim/**", "tools/**"]
+  pull_request:
+    paths: ["js/**", "sim/**", "tools/**"]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Replays still match
+        run: node tools/replay-test.js
+      - name: SIM_VERSION is up to date
+        run: node tools/snapshot-sim.js --check

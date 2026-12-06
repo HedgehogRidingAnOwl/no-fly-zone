@@ -1,0 +1,28 @@
+# Checks uploaded runs every 10 minutes so they can appear on the daily leaderboard.
+# Needs two repository secrets (Settings > Secrets and variables > Actions): SUPABASE_URL and SUPABASE_SERVICE_KEY.
+# GitHub runs scheduled jobs on a best-effort basis, so a run can take a little longer than 10 minutes to be checked.
+# If a check fails, the run's summary page says why under Annotations.
+name: Verify runs
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch: {}
+concurrency:
+  group: verify-runs
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Check pending runs
+        run: node tools/verify-runs.js --minutes 8
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL }} # the URL isn't secret, so a repository variable works too
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}

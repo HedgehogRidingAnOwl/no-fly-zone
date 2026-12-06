@@ -121,6 +121,7 @@ DD.UI = class {
       case 'uninspect': this.inspect(null); break;
       case 'manual': this.showManual(arg); break;
       case 'depot': err = g.upgradeDepot(this.state.selectedSite); break;
+      default: if (DD.Online) err = DD.Online.action(act, arg); // sign-in and leaderboard buttons
     }
     if (err) this.toast(err);
     this.refresh(true);
@@ -139,6 +140,7 @@ DD.UI = class {
       <button class="start-opt" data-act="start" data-arg="random"><b>Random run</b><span>A fresh seed. Share it afterwards so friends can try the same run.</span></button>
       <div class="start-seed"><label for="seedInput">Play a seed</label><div class="seed-row"><input id="seedInput" inputmode="numeric" placeholder="e.g. 482913" value="${pre}"><button data-act="start" data-arg="seed">Play</button></div></div>
       <p class="muted">Same seed + same choices = the same run. <button class="linkish" data-act="manual" data-arg="basics">Field Manual</button></p>
+      ${DD.Online ? DD.Online.startHTML() : ''}
     </div>`);
     const input = this.$('seedInput');
     if (input) input.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') this.action('start', 'seed'); });
@@ -588,12 +590,15 @@ DD.UI = class {
   // ---------- modals ----------
   renderModalState() {
     const g = this.g;
-    const busy = this.modalKind === 'start' || this.modalKind === 'manual';
+    const busy = ['start', 'manual', 'board'].includes(this.modalKind);
     if (g.phase === 'choice' && g.pending.length && !busy) {
       const ch = g.pending[0], key = `choice:${g.wave}:${g.pending.length}`;
       if (this.modalKind !== key) this.openModal(key, this.choiceHTML(ch), ch.kind === 'event' ? '' : 'mid');
     }
-    if (g.phase === 'over' && this.modalKind !== 'over' && this.modalKind !== 'start') this.openModal('over', this.recapHTML(), 'mid');
+    if (g.phase === 'over' && !['over', 'start', 'board', 'manual'].includes(this.modalKind)) {
+      if (DD.Online) DD.Online.onRunOver(g);
+      this.openModal('over', this.recapHTML(), 'mid');
+    }
   }
 
   choiceHTML(ch) {
@@ -639,6 +644,7 @@ DD.UI = class {
       <p><b>Commander:</b> ${cmd ? `${cmd.name}, ${cmd.title}` : 'none'}<br><b>Doctrines:</b> ${docs}<br><b>Enemy escalations:</b> ${thr}${st.evacuated.length ? `<br><b>Evacuated:</b> ${st.evacuated.join(', ')}` : ''}</p>
       ${top ? `<div class="scroll"><table><thead><tr><th>Top towers</th><th>Kills</th><th>Damage</th><th>Fate</th></tr></thead><tbody>${top}</tbody></table></div>` : ''}
       <p class="seed">Best ${g.daily ? 'today' : 'in this browser'}: wave ${g.best || g.wave}. Same seed + same choices = the same run.</p>
+      ${DD.Online ? DD.Online.recapHTML(g) : ''}
       <div class="row-btns"><button class="big-btn" data-act="newrun">New run</button><button data-act="retry">Retry this seed</button><button data-act="copyseed">Copy seed to share</button></div>
     </div>`;
   }

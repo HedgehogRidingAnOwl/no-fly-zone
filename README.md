@@ -26,6 +26,12 @@ then visit http://localhost:8000. Pick a daily run, a random run, or type a seed
 
 Push this folder to a public repo, then in the repo go to Settings > Pages and choose "Deploy from a branch", branch `main`, folder `/ (root)`. The game will be at `https://<username>.github.io/<repo-name>/`.
 
+## Daily leaderboard (optional)
+
+Players can sign in with Discord (it only shares an account ID) and post their daily runs to a leaderboard. Every upload carries a replay of the run, and a checker in GitHub Actions replays it before it counts. It's off until `config.js` is filled in; [SETUP.md](SETUP.md) has the steps. It shares one Supabase project with Supply Line.
+
+**If you change the game rules** (anything that changes how a run plays out), bump `DD.SIM_VERSION` in `js/replay.js` and run `node tools/snapshot-sim.js`. The Sim version check on GitHub catches it if you forget.
+
 ## Code layout
 
 | File | What it does |
@@ -38,10 +44,16 @@ Push this folder to a public repo, then in the repo go to Settings > Pages and c
 | `js/towers.js` | Tower stats, targeting, firing, projectiles |
 | `js/drones.js` | Drone targeting and flight AI |
 | `js/game.js` | Game state and rules: building, waves, damage, supports, choices, tough calls, run stats |
+| `js/replay.js` | Records every player action so a run can be replayed exactly; `SIM_VERSION` |
+| `js/online.js` | Discord sign-in, run uploads and the daily leaderboard (dormant without `config.js`) |
 | `js/render.js` | Drawing on the canvas |
 | `js/ui.js` | Panels, buttons, mouse and keyboard |
 | `js/main.js` | Starts the fixed-timestep game loop |
 | `tools/build_single.py` | Bundles everything into one HTML file (optional) |
+| `tools/verify-runs.js` | The run checker GitHub Actions runs every 10 minutes |
+| `tools/snapshot-sim.js` | Freezes the rules for the current `SIM_VERSION` into `sim/` |
+| `tools/replay-test.js` | Bot runs that check replays come out identical |
+| `supabase/schema.sql` | Database tables and security rules |
 
 Plain JavaScript, no frameworks or bundler. To tune the game, start with `js/data.js`.
 
