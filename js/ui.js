@@ -69,17 +69,23 @@ DD.UI = class {
       this.action(act, arg);
     });
     this.$('launchBtn').addEventListener('click', () => this.launch());
-    // Auto-launch toggle, remembered per browser
-    let auto = true;
-    try { auto = localStorage.getItem('nfz-autoplay') !== '0'; } catch (e) { /* storage blocked: default on */ }
-    this.app.autoPlay = auto;
-    this.$('autoPlay').checked = auto;
-    if (this.app.game) this.app.game.autoPlay = auto;
-    this.$('autoPlay').addEventListener('change', (ev) => {
-      const on = ev.target.checked;
+    // Launch mode, remembered per browser: off (wait for Launch), auto (3s countdown), handsoff (auto + random briefing picks)
+    let mode = 'auto';
+    try {
+      const m = localStorage.getItem('nfz-automode');
+      mode = ['off', 'auto', 'handsoff'].includes(m) ? m : (localStorage.getItem('nfz-autoplay') === '0' ? 'off' : 'auto');
+    } catch (e) { /* storage blocked: default */ }
+    this.autoMode = mode;
+    this.app.autoPlay = mode !== 'off';
+    this.$('autoMode').value = mode;
+    if (this.app.game) this.app.game.autoPlay = this.app.autoPlay;
+    this.$('autoMode').addEventListener('change', (ev) => {
+      this.autoMode = ev.target.value;
+      const on = this.autoMode !== 'off';
       this.app.autoPlay = on;
-      if (this.app.game) this.app.game.setAutoPlay(on);
-      try { localStorage.setItem('nfz-autoplay', on ? '1' : '0'); } catch (e) { /* fine */ }
+      if (this.app.game && this.app.game.autoPlay !== on) this.app.game.setAutoPlay(on);
+      try { localStorage.setItem('nfz-automode', this.autoMode); } catch (e) { /* fine */ }
+      this.handsOffAt = null;
       this.refresh(true);
     });
     this.$('helpBtn').addEventListener('click', () => this.showManual('basics'));
@@ -289,6 +295,27 @@ DD.UI = class {
     this.renderLog();
     this.renderModalState();
     this.renderInspect();
+    this.handsOff();
+  }
+
+  // Hands-off mode: picks a random option on each briefing and launches wave 1, after a short pause so you can see it.
+  // Everything goes through the normal game actions, so replays and the leaderboard work the same.
+  handsOff() {
+    const g = this.g;
+    const want = this.autoMode === 'handsoff' && this.started && this.app.speed > 0 &&
+      ((g.phase === 'choice' && String(this.modalKind).startsWith('choice:')) || (g.phase === 'build' && g.wave === 0));
+    const key = want ? `${g.phase}:${g.wave}:${g.pending.length}` : null;
+    if (!want) { this.handsOffAt = null; return; }
+    const now = performance.now();
+    if (this.handsOffKey !== key || this.handsOffAt == null) { this.handsOffKey = key; this.handsOffAt = now + (g.phase === 'choice' ? 1500 : DD.CONFIG.autoLaunchDelay * 1000); return; }
+    if (now < this.handsOffAt) return;
+    this.handsOffAt = null;
+    if (g.phase === 'build') { g.startWave(); this.refresh(true); return; }
+    const ch = g.pending[0];
+    const order = ch.options.map((o, i) => i).filter(i => !(ch.options[i].cost && g.funds < ch.options[i].cost));
+    for (let k = order.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [order[k], order[j]] = [order[j], order[k]]; }
+    for (const i of order) if (!g.choose(i)) { this.closeModal(); this.toast(`Hands-off picked: ${ch.options[i].label}`); break; }
+    this.refresh(true);
   }
 
   // ---------- click-to-inspect popup on the map ----------
@@ -405,7 +432,8 @@ DD.UI = class {
     const btn = this.$('launchBtn');
     if (g.phase === 'build') {
       btn.disabled = false;
-      btn.textContent = g.buildTimer === null ? `Launch wave ${g.wave + 1}` : `Launch wave ${g.wave + 1} (${Math.ceil(g.buildTimer)}s)`;
+      const hoLeft = g.buildTimer === null && this.handsOffAt && g.wave === 0 ? (this.handsOffAt - performance.now()) / 1000 : null;
+      btn.textContent = g.buildTimer !== null ? `Launch wave ${g.wave + 1} (${Math.ceil(g.buildTimer)}s)` : hoLeft > 0 ? `Launch wave 1 (${Math.ceil(hoLeft)}s)` : `Launch wave ${g.wave + 1}`;
     } else {
       btn.disabled = true;
       btn.textContent = g.phase === 'wave' ? `Wave ${g.wave} in progress` : g.phase === 'choice' ? 'Make your choice' : 'Run over';
@@ -687,7 +715,7 @@ DD.UI = class {
       </ol>
       <h3>How a run flows</h3>
       <ul>
-        <li><b>Build phase:</b> lay roads, place, upgrade and sell towers. With <b>Auto-launch</b> on, the next wave starts ${C.autoLaunchDelay} seconds after the last one ends. Untick it and the game waits between waves until you hit Launch.</li>
+        <li><b>Build phase:</b> lay roads, place, upgrade and sell towers. The launch menu in the top bar has three modes. <b>Manual launch</b> waits between waves until you hit Launch. <b>Auto-launch</b> starts the next wave ${C.autoLaunchDelay} seconds after the last one ends. <b>Hands-off</b> does that too, launches wave 1 by itself, and picks a random option on every briefing, so the game can run on its own.</li>
         <li><b>Wave:</b> drones spawn anywhere along the red edge. Towers fire on their own. Use supports when things get tight. You can still build mid-wave.</li>
         <li><b>Payout:</b> ${C.waveIncomeBase} + ${C.waveIncomePerWave} x wave funds, plus site bonuses. Towers fully repair.</li>
         <li><b>Choices:</b> you pick a commander at the start. Then every ${C.choiceEvery} waves you pick a doctrine card, choose which enemy escalation you face, and answer an event. See Run choices.</li>

@@ -16,7 +16,13 @@
   <div class="stats" id="stats"></div>
   <div class="controls">
     <button id="launchBtn" class="launch">Launch wave 1</button>
-    <label class="autoplay" title="On: the next wave launches when the countdown ends. Off: the game waits for you to hit Launch."><input type="checkbox" id="autoPlay" checked> Auto-launch</label>
+    <label class="autoplay" title="Off: the game waits for you to hit Launch. Auto-launch: the next wave starts after a 3s countdown. Hands-off: also launches wave 1 and picks a random option on every briefing, so the game runs by itself.">
+      <select id="autoMode" aria-label="Wave launching">
+        <option value="off">Manual launch</option>
+        <option value="auto" selected>Auto-launch</option>
+        <option value="handsoff">Hands-off</option>
+      </select>
+    </label>
     <div class="speed" id="speed">
       <button data-speed="0" title="Pause (P)">II</button>
       <button data-speed="1" class="on">1x</button>

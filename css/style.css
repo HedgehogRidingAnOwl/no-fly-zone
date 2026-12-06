@@ -244,7 +244,7 @@ h2 { font: 600 13px/1 'Chakra Petch', system-ui, sans-serif; letter-spacing: .02
 .matchup { font-size: 12px; line-height: 1.45; }
 .matchup .bad-txt { font-weight: 600; }
 .autoplay { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--quiet); white-space: nowrap; cursor: pointer; }
-.autoplay input { accent-color: var(--accent); width: 16px; height: 16px; }
+.autoplay select { background: var(--panel-2); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; min-height: 40px; padding: 0 8px; font: 500 13px 'IBM Plex Sans', system-ui, sans-serif; cursor: pointer; }
 
 /* Wide screens: the page fits the window. The map stays put and the right column scrolls on its own. */
 @media (min-width: 981px) {

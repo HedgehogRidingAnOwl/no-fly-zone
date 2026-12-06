@@ -94,7 +94,7 @@ DD.Drones = (function () {
     },
     // Mule: strategic sites, preferring connected ones. Sneaks around tower coverage.
     bomber(d, g) {
-      let options = g.map.sites.filter(s => s.kind === 'strat' && siteAlive(s));
+      let options = g.map.sites.filter(s => s.kind === 'strat' && siteAlive(s) && !(d.done && d.done.has(s)));
       const connected = options.filter(s => s.connected);
       if (connected.length) options = connected;
       if (!options.length) options = liveCivs(g);
@@ -118,7 +118,7 @@ DD.Drones = (function () {
     // Sledge: goes after your logistics. Support towers first (Engineer Posts, Overseers, Field Depots),
     // then the road that cuts off the most, then strategic sites.
     siege(d, g) {
-      const support = g.towers.filter(t => !t.wrecked && ['support', 'repair', 'depot'].includes(t.stats ? t.stats.kind : t.def.kind));
+      const support = g.towers.filter(t => !t.wrecked && !(d.done && d.done.has(t)) && ['support', 'repair', 'depot'].includes(t.stats ? t.stats.kind : t.def.kind));
       const t = nearestOf(d, support);
       if (t) return { type: 'tower', tower: t };
       const tile = DD.Network.bestCut(g);
@@ -135,7 +135,10 @@ DD.Drones = (function () {
     },
   };
 
+  // A drone keeps its target until that target is knocked out. It then remembers it and never goes back to it,
+  // even if your engineers repair it, so drones don't shuttle between two sites you keep fixing.
   function retarget(d, g) {
+    if (d.tgt && (d.tgt.type === 'site' || d.tgt.type === 'tower')) (d.done || (d.done = new Set())).add(d.tgt.site || d.tgt.tower);
     if (d.claim !== undefined) { g.claimedRoads.delete(d.claim); d.claim = undefined; }
     d.waypoints = d.def.ai === 'recon' ? d.waypoints : [];
     d.hovering = false;
