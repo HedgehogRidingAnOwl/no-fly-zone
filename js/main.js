@@ -42,6 +42,7 @@ DD.App = class {
     let steps = 0;
     while (this.acc >= step && steps < 40) { this.game.update(step); this.acc -= step; steps++; }
     if (steps === 40) this.acc = 0; // fell behind: drop the backlog rather than spiral
+    if (DD.Online) DD.Online.maybeSave(this.game); // auto-save once each wave ends (signed-in players)
     this.render.draw(this.ui.state);
     this.ui.refresh(false);
     if (this.ui.state.inspect && this.ui.state.inspect.kind === 'drone') this.ui.renderInspect();

@@ -142,6 +142,7 @@ DD.UI = class {
     this.openModal('start', `<div class="start">
       <h2>No-Fly Zone</h2>
       <p class="lead">Hold the airspace for as long as you can. Every run is a new map, a new enemy, and new choices.</p>
+      ${DD.Online ? DD.Online.resumeHTML() : ''}
       <button class="start-opt primary" data-act="start" data-arg="daily"><b>Daily run</b><span>${today} · seed ${daily}. Same map, waves and offers for everyone today${best}.</span></button>
       <button class="start-opt" data-act="start" data-arg="random"><b>Random run</b><span>A fresh seed. Share it afterwards so friends can try the same run.</span></button>
       <div class="start-seed"><label for="seedInput">Play a seed</label><div class="seed-row"><input id="seedInput" inputmode="numeric" placeholder="e.g. 482913" value="${pre}"><button data-act="start" data-arg="seed">Play</button></div></div>
@@ -618,12 +619,12 @@ DD.UI = class {
   // ---------- modals ----------
   renderModalState() {
     const g = this.g;
-    const busy = ['start', 'manual', 'board'].includes(this.modalKind);
+    const busy = ['start', 'manual', 'board', 'restore'].includes(this.modalKind);
     if (g.phase === 'choice' && g.pending.length && !busy) {
       const ch = g.pending[0], key = `choice:${g.wave}:${g.pending.length}`;
       if (this.modalKind !== key) this.openModal(key, this.choiceHTML(ch), ch.kind === 'event' ? '' : 'mid');
     }
-    if (g.phase === 'over' && !['over', 'start', 'board', 'manual'].includes(this.modalKind)) {
+    if (g.phase === 'over' && !['over', 'start', 'board', 'manual', 'restore'].includes(this.modalKind)) {
       if (DD.Online) DD.Online.onRunOver(g);
       this.openModal('over', this.recapHTML(), 'mid');
     }

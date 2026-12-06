@@ -63,7 +63,8 @@ DD.Online = {
       try { const { data } = await this.sb.from('profiles').select('display_name').eq('id', u.id).single(); this.profile = data || null; } catch (e) { /* fine */ }
       if (this.defaultName(this.name())) this.toast(`Signed in as ${this.name()}. Pick your leaderboard name under Leaderboard.`);
       this.sendUnsent();
-    }
+      this.loadSave();
+    } else this.save = null;
     this.redraw();
   },
 
@@ -72,10 +73,10 @@ DD.Online = {
     const ui = this.ui();
     if (!ui) return;
     if (ui.modalKind === 'board') this.renderBoard();
-    for (const id of ['startOnline', 'runUpload']) {
+    for (const id of ['startOnline', 'runUpload', 'startResume']) {
       const el = document.getElementById(id);
       if (!el) continue;
-      el.innerHTML = id === 'startOnline' ? this.startInner() : this.uploadInner(ui.g);
+      el.innerHTML = id === 'startOnline' ? this.startInner() : id === 'startResume' ? this.resumeInner() : this.uploadInner(ui.g);
     }
   },
 
@@ -139,8 +140,89 @@ DD.Online = {
       this.redraw();
     }
   },
+  // ---------- auto-save (signed-in players): after every wave, the run's action log goes to nfz_saves ----------
+  async loadSave() {
+    try {
+      const { data, error } = await this.sb.from('nfz_saves').select('sim_version,seed,daily,wave,replay,updated_at').eq('user_id', this.user.id).maybeSingle();
+      if (error) throw error;
+      this.save = data || null;
+    } catch (e) { console.warn('Could not load your saved run:', e); this.save = null; }
+    this.redraw();
+  },
+  // Called on every UI refresh: saves once each time a wave ends.
+  maybeSave(g) {
+    if (!this.sb || !this.user || g.restoring || g.wave === 0 || g.phase === 'wave' || g.phase === 'over' || g.savedWave === g.wave) return;
+    g.savedWave = g.wave;
+    const row = { user_id: this.user.id, sim_version: DD.SIM_VERSION, seed: g.seed, daily: g.daily || null, wave: g.wave,
+      replay: DD.Replay.export(g), updated_at: new Date().toISOString() };
+    this.save = row;
+    this.sb.from('nfz_saves').upsert(row, { onConflict: 'user_id' }).then(({ error }) => { if (error) console.warn('Auto-save failed:', error); });
+  },
+  clearSave(g) {
+    if (!this.sb || !this.user || !this.save || g.restoring || +this.save.seed !== g.seed) return;
+    this.save = null;
+    this.sb.from('nfz_saves').delete().eq('user_id', this.user.id).then(({ error }) => { if (error) console.warn(error); });
+  },
+  resumeHTML() { return this.on ? `<div id="startResume">${this.resumeInner()}</div>` : ''; },
+  resumeInner() {
+    const s = this.save;
+    if (!s || !this.user) return '';
+    const when = new Date(s.updated_at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    if (s.sim_version !== DD.SIM_VERSION) return `<p class="muted small">Your saved run (wave ${s.wave}) is from an older version of the game and can't be continued.</p>`;
+    return `<button class="start-opt primary" data-act="resume"><b>Continue your run</b><span>Wave ${s.wave} · ${s.daily ? 'daily ' + s.daily : 'seed ' + s.seed} · saved ${when}</span></button>`;
+  },
+  // Rebuilds the saved run by replaying its actions at full speed, a chunk at a time so the page stays responsive.
+  resume() {
+    const s = this.save, app = DD.app, ui = this.ui();
+    if (!s || s.sim_version !== DD.SIM_VERSION) return 'That save can no longer be continued';
+    const rep = s.replay, acts = rep.actions || [], step = DD.CONFIG.fixedStep;
+    const keepSpeed = app.speed || 1;
+    ui.started = true;
+    app.newRun(+s.seed, s.daily || null);
+    app.setSpeed(0); // the frame loop must not advance the game while we rebuild it
+    const g = app.game;
+    g.restoring = true;
+    g.autoPlay = rep.autoPlay !== false;
+    let i = 0, fail = null;
+    ui.openModal('restore', `<div class="start"><h2>Restoring your run</h2><p class="muted" id="restoreTxt">Replaying to wave ${s.wave}…</p></div>`);
+    const chunk = () => {
+      const end = Math.min(rep.ticks, g.tick + 6000);
+      while (!fail && g.tick < end) {
+        while (i < acts.length && acts[i][0] === g.tick) {
+          const [, name, ...args] = acts[i++];
+          const res = DD.Replay.ACTIONS.includes(name) ? g[name](...args.map(a => DD.Replay.unpack(g, a))) : 'unknown action';
+          if (res != null) { fail = res; break; }
+        }
+        if (!fail) g.update(step);
+      }
+      if (!fail && g.tick < rep.ticks) {
+        const el = document.getElementById('restoreTxt');
+        if (el) el.textContent = `Replaying to wave ${s.wave}… now at wave ${g.wave}`;
+        setTimeout(chunk, 0);
+        return;
+      }
+      while (!fail && i < acts.length && acts[i][0] === g.tick) { const [, name, ...args] = acts[i++]; fail = g[name](...args.map(a => DD.Replay.unpack(g, a))); }
+      g.restoring = false;
+      g.savedWave = g.wave;
+      ui.closeModal();
+      if (fail || g.wave !== s.wave) {
+        console.warn('Restore failed', fail, g.wave, s.wave);
+        ui.toast("Sorry, that save couldn't be restored. Starting a fresh run on the same seed.");
+        app.newRun(+s.seed, s.daily || null);
+        app.setSpeed(keepSpeed);
+        return;
+      }
+      if (g.autoPlay !== app.autoPlay) g.setAutoPlay(app.autoPlay);
+      ui.toast(`Run restored at wave ${g.wave}. Paused: press P or pick a speed when you're ready.`);
+      ui.refresh(true);
+    };
+    setTimeout(chunk, 30);
+    return null;
+  },
+
   // Called once when a run ends.
   onRunOver(g) {
+    this.clearSave(g);
     if (!this.on || !g.daily || g.uploadState) return;
     if (!this.user || !this.sb) { g.uploadState = 'signedout'; this.keepUnsent(g); return; }
     g.uploadState = 'uploading';
@@ -239,6 +321,7 @@ DD.Online = {
   action(act, arg) {
     switch (act) {
       case 'board': this.showBoard(DD.todayKey()); return null;
+      case 'resume': return this.resume();
       case 'boardday': this.boardDay = arg; this.renderBoard(); return null;
       case 'signin': this.signIn((this.cfg.providers || ['custom:discord'])[0]); return null;
       case 'signout': this.signOut(); return null;

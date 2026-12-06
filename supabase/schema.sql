@@ -103,6 +103,22 @@ create view public.nfz_daily_board as
   order by r.daily, r.sim_version, r.user_id, r.wave desc, r.kills desc, r.created_at asc;
 grant select on public.nfz_daily_board to anon, authenticated;
 
+-- ---------- nfz_saves: one auto-save per signed-in player, written after every wave ----------
+-- Holds the run's seed and action log; the game rebuilds the run by replaying it. Only the player can see or change it.
+create table if not exists public.nfz_saves (
+  user_id uuid primary key default auth.uid() references public.profiles(id) on delete cascade,
+  updated_at timestamptz not null default now(),
+  sim_version int not null,
+  seed bigint not null,
+  daily date,
+  wave int not null,
+  replay jsonb not null,
+  constraint nfz_save_size check (octet_length(replay::text) < 600000)
+);
+alter table public.nfz_saves enable row level security;
+drop policy if exists "nfz players manage their own save" on public.nfz_saves;
+create policy "nfz players manage their own save" on public.nfz_saves for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
 -- ---------- table access (row-level security above still decides which rows) ----------
 -- Supabase no longer gives its API roles access to new tables automatically, so every role is granted here explicitly.
 grant usage on schema public to anon, authenticated, service_role;
@@ -110,3 +126,4 @@ grant select, update on public.nfz_runs to service_role;  -- the run checker (Gi
 grant select on public.profiles to anon, authenticated;
 grant select on public.nfz_runs to anon, authenticated;
 grant insert, delete on public.nfz_runs to authenticated;
+grant select, insert, update, delete on public.nfz_saves to authenticated;
