@@ -43,8 +43,6 @@ DD.CONFIG = {
   hpScaleFromWave: 12, hpScalePerWave: 0.06,
   hpScaleLateWave: 25, hpScaleLatePerWave: 0.06, // from this wave drone HP climbs twice as fast
   // Late waves get denser, not just longer: bigger groups, shorter gaps, and swarms that carry heavy escorts
-  // War economy: from this wave, kill bounties shrink and upgrades get pricier every wave, so funds don't pile up late
-  warEconomyFrom: 15, bountyFalloffPerWave: 0.025, bountyFloor: 0.35, upgradeInflationPerWave: 0.03,
   lateFrom: 10, lateSwarmGrowth: 0.6, lateGroupGrowth: 1 / 8, lateGapShrink: 0.025, lateGapMin: 0.4,
   escortFrom: 12, escortChance: 0.45,
   secondEdgeWave: 15,        // from this wave, drones also come from a second edge (every other group)
@@ -78,9 +76,9 @@ DD.SITES = {
   town:     { name: 'Town',        kind: 'civ',   hp: 300, icon: 'T', about: 'Homes for thousands of civilians.', targetedBy: 'Lances, Hivemothers, Kestrels with no tower in sight, and Hornets if it is the nearest structure' },
   hospital: { name: 'Hospital',    kind: 'civ',   hp: 200, icon: 'H', fundsPerWave: 25, about: 'The regional hospital. Fragile, but its staff and donors keep funds coming.', targetedBy: 'Lances, Hivemothers, Kestrels with no tower in sight, and Hornets if it is the nearest structure' },
   power:    { name: 'Power Plant', kind: 'civ',   hp: 400, icon: 'P', about: 'Keeps the lights on for the region, including the spotlights your gunners aim by. If it falls or is evacuated, every tower loses 5% accuracy. Tough, and a favourite target because Lances prefer big sites.', targetedBy: 'Lances (often), Hivemothers, Kestrels with no tower in sight, and Hornets if it is the nearest structure' },
-  depot:    { name: 'Supply Depot',  kind: 'strat', hp: 250, icon: 'D', desc: '+6 supply cap, +40 funds per wave. Can be upgraded for more supply', about: 'Warehouses and trucks that keep your batteries fed.', targetedBy: 'Mules (they prefer connected sites) and Hornets if it is the nearest structure' },
-  radar:    { name: 'Radar Station', kind: 'strat', hp: 200, icon: 'R', desc: 'Towers within 5 hexes: +1 range, +10% hit chance. SAMs ignore decoys', about: 'A long-range air surveillance radar.', targetedBy: 'Mules (they prefer connected sites) and Hornets if it is the nearest structure' },
-  airfield: { name: 'Airfield',      kind: 'strat', hp: 300, icon: 'A', desc: 'Unlocks Air Patrol, support cooldowns -20%', about: 'A forward airstrip with fighters on alert.', targetedBy: 'Mules (they prefer connected sites) and Hornets if it is the nearest structure' },
+  depot:    { name: 'Supply Depot',  kind: 'strat', hp: 250, icon: 'D', desc: '+6 supply cap, +40 funds per wave. Can be upgraded for more supply', about: 'Warehouses and trucks that keep your batteries fed.', targetedBy: 'Mules (they prefer connected sites), Sledges once your support towers and key roads are gone and Hornets if it is the nearest structure' },
+  radar:    { name: 'Radar Station', kind: 'strat', hp: 200, icon: 'R', desc: 'Towers within 5 hexes: +1 range, +10% hit chance. SAMs ignore decoys', about: 'A long-range air surveillance radar.', targetedBy: 'Mules (they prefer connected sites), Sledges once your support towers and key roads are gone and Hornets if it is the nearest structure' },
+  airfield: { name: 'Airfield',      kind: 'strat', hp: 300, icon: 'A', desc: 'Unlocks Air Patrol, support cooldowns -20%', about: 'A forward airstrip with fighters on alert.', targetedBy: 'Mules (they prefer connected sites), Sledges once your support towers and key roads are gone and Hornets if it is the nearest structure' },
 };
 
 // Towers. range in hexes, rate in shots per second, acc/tracking 0..1.
@@ -102,14 +100,14 @@ DD.TOWERS = {
       { name: 'Drone Hunters', tiers: [
         { name: 'Shotgun loads', cost: 60, desc: '+40% damage vs rotorcraft', mods: { vsRotor: 1.4 } },
         { name: 'Interceptor quad', cost: 150, desc: 'Launches an interceptor every 6s that rams for 30 (always hits)', mods: { sec: { kind: 'interceptor', dmg: 30, cd: 6, range: 4, count: 1 } } },
-        { name: 'Thermal sights', cost: 300, desc: '+1 range, +20% accuracy, much better at long range', mods: { range: 1, acc: 0.2, accFar: 0.8 } },
-        { name: 'Hunter-Killer Team', cost: 1800, desc: 'Interceptor every 1.2s with 6 hex reach; kills small drones on contact', mods: { sec: { kind: 'interceptor', dmg: 60, cd: 1.2, range: 6, killSmall: true } } },
+        { name: 'Thermal sights', cost: 390, desc: '+1 range, +20% accuracy, much better at long range', mods: { range: 1, acc: 0.2, accFar: 0.8 } },
+        { name: 'Hunter-Killer Team', cost: 2700, desc: 'Interceptor every 1.2s with 6 hex reach; kills small drones on contact', mods: { sec: { kind: 'interceptor', dmg: 60, cd: 1.2, range: 6, killSmall: true } } },
       ] },
       { name: 'MANPADS', tiers: [
         { name: 'Shoulder-fired missile', cost: 120, desc: 'A missile every 5s: 50 dmg, fixed-wing only', mods: { sec: { kind: 'missile', dmg: 50, cd: 5, range: 4, count: 1, tracking: 0.7, acc: 0.85, onlyFixed: true } } },
         { name: 'Fast reload', cost: 200, desc: 'Missile every 3s', mods: { sec: { cd: 3 } } },
-        { name: 'Improved seeker', cost: 350, desc: '+2 missile range, 80 dmg, can hit rotorcraft', mods: { sec: { range: 6, dmg: 80, onlyFixed: false } } },
-        { name: 'Air Defense Cell', cost: 2000, desc: '3 missiles every 3s at any target', mods: { sec: { count: 3 } } },
+        { name: 'Improved seeker', cost: 460, desc: '+2 missile range, 80 dmg, can hit rotorcraft', mods: { sec: { range: 6, dmg: 80, onlyFixed: false } } },
+        { name: 'Air Defense Cell', cost: 3000, desc: '3 missiles every 3s at any target', mods: { sec: { count: 3 } } },
       ] },
     ],
   },
@@ -123,14 +121,14 @@ DD.TOWERS = {
       { name: 'Volume of Fire', tiers: [
         { name: 'Twin mount', cost: 100, desc: '+40% fire rate', mods: { rateMul: 1.4 } },
         { name: 'Tracer belts', cost: 180, desc: '+15% accuracy', mods: { acc: 0.15 } },
-        { name: 'Quad mount', cost: 400, desc: '+60% fire rate', mods: { rateMul: 1.6 } },
-        { name: 'Wall of Lead', cost: 2200, desc: 'Fire rate x2.2, hits slow drones 30% for 1s', mods: { rateMul: 2.2, slowOnHit: 0.3 } },
+        { name: 'Quad mount', cost: 520, desc: '+60% fire rate', mods: { rateMul: 1.6 } },
+        { name: 'Wall of Lead', cost: 3300, desc: 'Fire rate x2.2, hits slow drones 30% for 1s', mods: { rateMul: 2.2, slowOnHit: 0.3 } },
       ] },
       { name: 'Precision', tiers: [
         { name: 'Optics', cost: 100, desc: '+1 range', mods: { range: 1 } },
         { name: 'AP rounds', cost: 200, desc: '+80% damage vs heavy drones', mods: { vsHeavy: 1.8 } },
-        { name: 'Fire-control radar', cost: 380, desc: 'Tracking 40%, better accuracy at long range, no penalty vs fixed-wing', mods: { tracking: 0.4, accFar: 0.7, vsFixed: 1 / 0.6 } },
-        { name: 'Overwatch Post', cost: 2000, desc: '+3 range, damage x3 (punches through armor)', mods: { range: 3, dmgMul: 3 } },
+        { name: 'Fire-control radar', cost: 490, desc: 'Tracking 40%, better accuracy at long range, no penalty vs fixed-wing', mods: { tracking: 0.4, accFar: 0.7, vsFixed: 1 / 0.6 } },
+        { name: 'Overwatch Post', cost: 3000, desc: '+3 range, damage x3 (punches through armor)', mods: { range: 3, dmgMul: 3 } },
       ] },
     ],
   },
@@ -143,14 +141,14 @@ DD.TOWERS = {
       { name: 'Airburst', tiers: [
         { name: 'Proximity fuzes', cost: 150, desc: 'Splash radius +50%', mods: { splashMul: 1.5 } },
         { name: 'Programmable rounds', cost: 260, desc: 'Tracking 50%, no minimum range', mods: { tracking: 0.5, setMinRange: 0 } },
-        { name: 'Twin barrels', cost: 450, desc: 'Double fire rate', mods: { rateMul: 2 } },
-        { name: 'Flak Curtain', cost: 2400, desc: 'Each burst leaves a 2s cloud that shreds anything flying through', mods: { flakCloud: { dps: 30, time: 2 } } },
+        { name: 'Twin barrels', cost: 580, desc: 'Double fire rate', mods: { rateMul: 2 } },
+        { name: 'Flak Curtain', cost: 3600, desc: 'Each burst leaves a 2s cloud that shreds anything flying through', mods: { flakCloud: { dps: 30, time: 2 } } },
       ] },
       { name: 'Battery Command', tiers: [
         { name: 'Radar on the move', cost: 150, desc: '+1 range', mods: { range: 1 } },
         { name: 'Faster traverse', cost: 250, desc: '+40% fire rate', mods: { rateMul: 1.4 } },
-        { name: 'Redeployable', cost: 400, desc: 'Can be moved to another hex for free between waves', mods: { canMove: true } },
-        { name: 'Gun Battery HQ', cost: 2500, desc: 'Every Bulwark on the map: +30% damage, +1 range', mods: { batteryAura: true } },
+        { name: 'Redeployable', cost: 520, desc: 'Can be moved to another hex for free between waves', mods: { canMove: true } },
+        { name: 'Gun Battery HQ', cost: 3750, desc: 'Every Bulwark on the map: +30% damage, +1 range', mods: { batteryAura: true } },
       ] },
     ],
   },
@@ -163,14 +161,14 @@ DD.TOWERS = {
       { name: 'Rotary Cannon', tiers: [
         { name: 'Extended magazine', cost: 200, desc: 'Fires 8s before overheating (was 4s)', mods: { heat: { time: 8 } } },
         { name: 'Higher RPM', cost: 350, desc: '+50% fire rate', mods: { rateMul: 1.5 } },
-        { name: 'Dual turret', cost: 600, desc: 'Engages 2 targets at once', mods: { targets: 2 } },
-        { name: 'Steel Rain', cost: 3000, desc: 'Engages 4 targets at full rate, +1 range', mods: { targets: 4, range: 1 } },
+        { name: 'Dual turret', cost: 780, desc: 'Engages 2 targets at once', mods: { targets: 2 } },
+        { name: 'Steel Rain', cost: 4500, desc: 'Engages 4 targets at full rate, +1 range', mods: { targets: 4, range: 1 } },
       ] },
       { name: 'Directed Energy', tiers: [
         { name: 'Laser conversion', cost: 300, desc: 'Continuous beam that ramps up on one target and never misses', mods: { laser: { dps: 25, ramp: 40, max: 160 } } },
         { name: 'Better cooling', cost: 400, desc: 'Ramps twice as fast', mods: { laser: { ramp: 80, max: 240 } } },
-        { name: 'Beam director', cost: 650, desc: '+1.5 range', mods: { range: 1.5 } },
-        { name: 'High-Energy Laser', cost: 3200, desc: 'Range 6, huge power, retargets instantly', mods: { setRange: 6, laser: { dps: 120, ramp: 300, max: 600 } } },
+        { name: 'Beam director', cost: 840, desc: '+1.5 range', mods: { range: 1.5 } },
+        { name: 'High-Energy Laser', cost: 4800, desc: 'Range 6, huge power, retargets instantly', mods: { setRange: 6, laser: { dps: 120, ramp: 300, max: 600 } } },
       ] },
     ],
   },
@@ -184,14 +182,14 @@ DD.TOWERS = {
       { name: 'Long Range', tiers: [
         { name: 'Extended-range missiles', cost: 300, desc: '+2 range', mods: { range: 2 } },
         { name: 'Bigger warhead', cost: 450, desc: '+60% damage', mods: { dmgMul: 1.6 } },
-        { name: 'Phased-array radar', cost: 700, desc: 'Range 11', mods: { setRange: 11 } },
-        { name: 'Strategic SAM', cost: 4000, desc: 'Covers the whole map. One-shots anything except bosses', mods: { setRange: 99, dmg: 5000, bossDmg: 600 } },
+        { name: 'Phased-array radar', cost: 910, desc: 'Range 11', mods: { setRange: 11 } },
+        { name: 'Strategic SAM', cost: 6000, desc: 'Covers the whole map. One-shots anything except bosses', mods: { setRange: 99, dmg: 5000, bossDmg: 600 } },
       ] },
       { name: 'Point Defense', tiers: [
         { name: 'Twin-pack launcher', cost: 300, desc: '2 missiles per volley', mods: { salvo: 2 } },
         { name: 'Fast reload', cost: 450, desc: '+50% fire rate', mods: { rateMul: 1.5 } },
-        { name: 'Close-in seeker', cost: 650, desc: 'No minimum range, engages small drones, +30% vs rotorcraft', mods: { setMinRange: 0, vsRotor: 1.3, noSmall: false } },
-        { name: 'Saturation Battery', cost: 3800, desc: '6 missiles at 6 targets every 2.5s', mods: { salvo: 6, setRate: 0.4 } },
+        { name: 'Close-in seeker', cost: 840, desc: 'No minimum range, engages small drones, +30% vs rotorcraft', mods: { setMinRange: 0, vsRotor: 1.3, noSmall: false } },
+        { name: 'Saturation Battery', cost: 5700, desc: '6 missiles at 6 targets every 2.5s', mods: { salvo: 6, setRate: 0.4 } },
       ] },
     ],
   },
@@ -204,14 +202,14 @@ DD.TOWERS = {
       { name: 'Wideband Jamming', tiers: [
         { name: 'More power', cost: 150, desc: '+1 range', mods: { range: 1 } },
         { name: 'Link severing', cost: 300, desc: 'Small rotorcraft in range: 5% chance per second to crash', mods: { jam: { crash: 0.05, crashSizes: ['small'], crashRotorOnly: true } } },
-        { name: 'Navigation denial', cost: 500, desc: 'Fixed-wing drones in range slowed another 20%', mods: { jam: { fixedSlow: 0.2 } } },
-        { name: 'Blackout Dome', cost: 3000, desc: 'Range 6. Small and medium drones crash fast, heavy ones slowed 60%', mods: { setRange: 6, jam: { crash: 0.35, crashSizes: ['small', 'medium'], crashRotorOnly: false, heavySlow: 0.6 } } },
+        { name: 'Navigation denial', cost: 650, desc: 'Fixed-wing drones in range slowed another 20%', mods: { jam: { fixedSlow: 0.2 } } },
+        { name: 'Blackout Dome', cost: 4500, desc: 'Range 6. Small and medium drones crash fast, heavy ones slowed 60%', mods: { setRange: 6, jam: { crash: 0.35, crashSizes: ['small', 'medium'], crashRotorOnly: false, heavySlow: 0.6 } } },
       ] },
       { name: 'Spoofing', tiers: [
         { name: 'GPS spoofing', cost: 200, desc: 'Every 10s, sends one fixed-wing drone in range off course', mods: { spoof: { cd: 10 } } },
         { name: 'Signal triangulation', cost: 300, desc: 'Towers within range get +15% hit chance', mods: { accAura: 0.15 } },
-        { name: 'Hijack', cost: 550, desc: 'Every 8s, take over a drone and fly it into another', mods: { hijack: { cd: 8 } } },
-        { name: 'Puppet Master', cost: 3200, desc: 'Hijacks a drone every 2s', mods: { hijack: { cd: 2 }, spoof: { cd: 4 } } },
+        { name: 'Hijack', cost: 720, desc: 'Every 8s, take over a drone and fly it into another', mods: { hijack: { cd: 8 } } },
+        { name: 'Puppet Master', cost: 4800, desc: 'Hijacks a drone every 2s', mods: { hijack: { cd: 2 }, spoof: { cd: 4 } } },
       ] },
     ],
   },
@@ -225,14 +223,14 @@ DD.TOWERS = {
       { name: 'Fire Direction', tiers: [
         { name: 'Ballistic computer', cost: 150, desc: 'Towers in range fire 15% faster', mods: { aura: { acc: 0.05, rate: 1.15 } } },
         { name: 'Elevated mast', cost: 250, desc: 'Towers in range +0.5 range, aura +1 range', mods: { range: 1, aura: { acc: 0.05, rate: 1.15, range: 0.5 } } },
-        { name: 'Sensor fusion', cost: 450, desc: 'Towers in range deal 20% more damage, +10% accuracy', mods: { aura: { acc: 0.1, rate: 1.15, range: 0.5, dmg: 1.2 } } },
-        { name: 'Integrated Air Defense Node', cost: 2600, desc: 'Aura range 5. Towers in range: +30% fire rate, +30% damage, +1 range, +15% accuracy', mods: { setRange: 5, aura: { acc: 0.15, rate: 1.3, range: 1, dmg: 1.3 } } },
+        { name: 'Sensor fusion', cost: 580, desc: 'Towers in range deal 20% more damage, +10% accuracy', mods: { aura: { acc: 0.1, rate: 1.15, range: 0.5, dmg: 1.2 } } },
+        { name: 'Integrated Air Defense Node', cost: 3900, desc: 'Aura range 5. Towers in range: +30% fire rate, +30% damage, +1 range, +15% accuracy', mods: { setRange: 5, aura: { acc: 0.15, rate: 1.3, range: 1, dmg: 1.3 } } },
       ] },
       { name: 'Target Analysis', tiers: [
         { name: 'Weak-point database', cost: 150, desc: 'Towers in range: 10% of hits are crits for 2.5x damage', mods: { aura: { acc: 0.05, crit: { chance: 0.1, mult: 2.5 } } } },
         { name: 'Link disruption', cost: 250, desc: 'Crits also slow the drone 40% for 2s', mods: { aura: { acc: 0.05, crit: { chance: 0.1, mult: 2.5, slow: 0.4 } } } },
-        { name: 'Target painting', cost: 450, desc: 'Crits mark the drone: it takes 30% more damage from everything for 3s. Crit chance 15%', mods: { aura: { acc: 0.05, crit: { chance: 0.15, mult: 2.5, slow: 0.4, mark: 0.3 } } } },
-        { name: 'Kill Chain', cost: 2800, desc: 'Crit chance 25% for 4x damage, and crits stun drones for 1s (not bosses)', mods: { aura: { acc: 0.05, crit: { chance: 0.25, mult: 4, slow: 0.4, mark: 0.3, stun: 1 } } } },
+        { name: 'Target painting', cost: 580, desc: 'Crits mark the drone: it takes 30% more damage from everything for 3s. Crit chance 15%', mods: { aura: { acc: 0.05, crit: { chance: 0.15, mult: 2.5, slow: 0.4, mark: 0.3 } } } },
+        { name: 'Kill Chain', cost: 4200, desc: 'Crit chance 25% for 4x damage, and crits stun drones for 1s (not bosses)', mods: { aura: { acc: 0.05, crit: { chance: 0.25, mult: 4, slow: 0.4, mark: 0.3, stun: 1 } } } },
       ] },
     ],
   },
@@ -246,14 +244,14 @@ DD.TOWERS = {
       { name: 'More Crews', tiers: [
         { name: 'Second crew', cost: 120, desc: '+1 crew', mods: { repair: { crews: 2 } } },
         { name: 'Trucks', cost: 200, desc: 'Crews drive 60% faster', mods: { repair: { crews: 2, speed: 3.2 } } },
-        { name: 'Third crew', cost: 350, desc: '+1 crew', mods: { repair: { crews: 3, speed: 3.2 } } },
-        { name: 'Engineer Battalion', cost: 2200, desc: '5 crews, and they all work 50% faster', mods: { repair: { crews: 5, speed: 3.2, rate: 18 } } },
+        { name: 'Third crew', cost: 460, desc: '+1 crew', mods: { repair: { crews: 3, speed: 3.2 } } },
+        { name: 'Engineer Battalion', cost: 3300, desc: '5 crews, and they all work 50% faster', mods: { repair: { crews: 5, speed: 3.2, rate: 18 } } },
       ] },
       { name: 'Field Workshop', tiers: [
         { name: 'Power tools', cost: 120, desc: 'Repairs 60% faster', mods: { repair: { rate: 19 } } },
         { name: 'Prefab parts', cost: 220, desc: 'Wrecks rebuild in half the time', mods: { repair: { rate: 19, rebuild: 3 } } },
-        { name: 'Workshop', cost: 380, desc: 'Towers within 2 hexes of the post slowly repair themselves (4 HP/s)', mods: { repair: { rate: 19, rebuild: 3, regen: { range: 2, hps: 4 } } } },
-        { name: 'Forward Repair Depot', cost: 2400, desc: '+1 crew, repairs twice as fast, wrecks back to 1 HP instantly', mods: { repair: { crews: 2, rate: 38, rebuild: 0, regen: { range: 2, hps: 4 } } } },
+        { name: 'Workshop', cost: 490, desc: 'Towers within 2 hexes of the post slowly repair themselves (4 HP/s)', mods: { repair: { rate: 19, rebuild: 3, regen: { range: 2, hps: 4 } } } },
+        { name: 'Forward Repair Depot', cost: 3600, desc: '+1 crew, repairs twice as fast, wrecks back to 1 HP instantly', mods: { repair: { crews: 2, rate: 38, rebuild: 0, regen: { range: 2, hps: 4 } } } },
       ] },
     ],
   },
@@ -269,14 +267,15 @@ DD.TOWERS = {
 // "armor" is taken off every individual hit (bullets, shells, missiles), but never more than 75% of it.
 // Lasers, flak clouds and jamming ignore armor.
 DD.DRONES = {
-  hornet:   { name: 'Hornet',   role: 'FPV quad',            frame: 'rotor', size: 'small',  speed: 1.6, hp: 12,   evasion: 0.3,  dmg: 12,  bounty: 5,   cost: 4,  unlock: 1, ai: 'nearest', color: '#ff6b5a' },
+  hornet:   { name: 'Hornet',   role: 'FPV quad',            frame: 'rotor', size: 'small',  speed: 1.6, hp: 12,   evasion: 0.3,  dmg: 12,  bounty: 4,   cost: 4,  unlock: 1, ai: 'nearest', color: '#ff6b5a' },
   mimic:    { name: 'Mimic',    role: 'Decoy',               frame: 'fixed', size: 'small',  speed: 1.3, hp: 15,   evasion: 0,    dmg: 0,   bounty: 1,   cost: 3,  unlock: 4, ai: 'decoy',   color: '#ffb4a8', turn: 1.6, looksLike: 'lance' },
-  kestrel:  { name: 'Kestrel',  role: 'Loitering munition',  frame: 'fixed', size: 'small',  speed: 1.6, hp: 38,   evasion: 0.25, dmg: 35,  bounty: 12,  cost: 10, unlock: 3, ai: 'hunter',  color: '#ffa24a', turn: 1.8 },
-  watcher:  { name: 'Watcher',  role: 'Recon UAV',           frame: 'fixed', size: 'medium', speed: 1.4, hp: 70,   evasion: 0.2,  dmg: 0,   bounty: 20,  cost: 15, unlock: 5, ai: 'recon',   color: '#f5e663', turn: 1.0, max: 2 },
-  lance:    { name: 'Lance',    role: 'One-way attack drone',frame: 'fixed', size: 'medium', speed: 1.0, hp: 110,  evasion: 0.05, dmg: 80,  bounty: 15,  cost: 14, unlock: 2, ai: 'strike',  color: '#ff4d6d', turn: 0.9, armor: 2 },
-  mule:     { name: 'Mule',     role: 'Heavy hexacopter',    frame: 'rotor', size: 'heavy',  speed: 0.7, hp: 220,  evasion: 0.1,  dmg: 20,  bounty: 30,  cost: 25, unlock: 6, ai: 'bomber',  color: '#d65cff', bombEvery: 2, armor: 5 },
-  termite:  { name: 'Termite',  role: 'Sapper (cuts roads)', frame: 'rotor', size: 'small',  speed: 1.4, hp: 60,   evasion: 0.3,  dmg: 15,  bounty: 18,  cost: 12, unlock: 8, ai: 'sapper',  color: '#c8ff5a', max: 3, cutTime: 2 },
-  hivemother:{ name: 'Hivemother', role: 'Carrier (boss)',   frame: 'fixed', size: 'heavy',  speed: 0.5, hp: 2500, evasion: 0,    dmg: 300, bounty: 300, cost: 0,  unlock: 99, ai: 'carrier', color: '#ff2e2e', turn: 0.5, boss: true, launchEvery: 6, launchCount: 4, armor: 8 },
+  kestrel:  { name: 'Kestrel',  role: 'Loitering munition',  frame: 'fixed', size: 'small',  speed: 1.6, hp: 38,   evasion: 0.25, dmg: 35,  bounty: 10,  cost: 10, unlock: 3, ai: 'hunter',  color: '#ffa24a', turn: 1.8 },
+  watcher:  { name: 'Watcher',  role: 'Recon UAV',           frame: 'fixed', size: 'medium', speed: 1.4, hp: 70,   evasion: 0.2,  dmg: 0,   bounty: 16,  cost: 15, unlock: 5, ai: 'recon',   color: '#f5e663', turn: 1.0, max: 2 },
+  lance:    { name: 'Lance',    role: 'One-way attack drone',frame: 'fixed', size: 'medium', speed: 1.0, hp: 110,  evasion: 0.05, dmg: 80,  bounty: 12,  cost: 14, unlock: 2, ai: 'strike',  color: '#ff4d6d', turn: 0.9, armor: 2 },
+  mule:     { name: 'Mule',     role: 'Heavy hexacopter',    frame: 'rotor', size: 'heavy',  speed: 0.7, hp: 220,  evasion: 0.1,  dmg: 20,  bounty: 24,  cost: 25, unlock: 6, ai: 'bomber',  color: '#d65cff', bombEvery: 2, armor: 5 },
+  termite:  { name: 'Termite',  role: 'Sapper (cuts roads)', frame: 'rotor', size: 'small',  speed: 1.4, hp: 60,   evasion: 0.3,  dmg: 15,  bounty: 14,  cost: 12, unlock: 8, ai: 'sapper',  color: '#c8ff5a', max: 3, cutTime: 2 },
+  sledge:   { name: 'Sledge',   role: 'Siege hexacopter',    frame: 'rotor', size: 'heavy',  speed: 0.55, hp: 1100, evasion: 0,   dmg: 90,  bounty: 100, cost: 80, unlock: 18, ai: 'siege',   color: '#ff9a3c', bombEvery: 1.5, armor: 7, max: 2 },
+  hivemother:{ name: 'Hivemother', role: 'Carrier (boss)',   frame: 'fixed', size: 'heavy',  speed: 0.5, hp: 2500, evasion: 0,    dmg: 300, bounty: 240, cost: 0,  unlock: 99, ai: 'carrier', color: '#ff2e2e', turn: 0.5, boss: true, launchEvery: 6, launchCount: 4, armor: 8 },
 };
 
 // Wave themes skew which drones a wave buys. Weights per drone type.
@@ -284,8 +283,9 @@ DD.THEMES = {
   Swarm:  { hornet: 9, kestrel: 1, lance: 1, mimic: 1, watcher: 0.5, mule: 0.5, termite: 0.5 },
   Strike: { hornet: 1, lance: 7, mimic: 2, kestrel: 1, watcher: 0.5, mule: 1, termite: 0.5 },
   Hunter: { hornet: 1, kestrel: 7, watcher: 1.5, lance: 1, mule: 1, termite: 1 },
-  Armored: { hornet: 1, lance: 4, mule: 6, kestrel: 1, termite: 1 },
-  Mixed:  { hornet: 3, kestrel: 2, lance: 2, mimic: 1, watcher: 1, mule: 1.5, termite: 1 },
+  Armored: { hornet: 1, lance: 4, mule: 6, kestrel: 1, termite: 1, sledge: 1.5 },
+  Siege:  { hornet: 3, lance: 1, mule: 3, termite: 3, sledge: 2 },
+  Mixed:  { hornet: 3, kestrel: 2, lance: 2, mimic: 1, watcher: 1, mule: 1.5, termite: 1, sledge: 0.5 },
 };
 
 // Threat budget per wave. After wave 10 it climbs faster.

@@ -381,7 +381,7 @@ DD.Render = class {
     const g = this.g;
     for (const d of g.drones) {
       const def = d.def;
-      const size = def.boss ? 18 : def.size === 'heavy' ? 10 : def.size === 'medium' ? 8 : 6;
+      const size = def.boss ? 18 : def.ai === 'siege' ? 14 : def.size === 'heavy' ? 10 : def.size === 'medium' ? 8 : 6;
       ctx.save();
       ctx.translate(d.x, d.y);
       // shadow
@@ -391,6 +391,9 @@ DD.Render = class {
       ctx.fillStyle = def.color;
       ctx.strokeStyle = (d.spoofUntil > g.time) ? '#c69bff' : 'rgba(0,0,0,0.6)';
       ctx.lineWidth = (d.spoofUntil > g.time) ? 2 : 1;
+      if (def.ai === 'siege') { // armored hull under the rotors
+        ctx.fillStyle = '#5a3a1a'; ctx.fillRect(-size * 0.6, -size * 0.45, size * 1.2, size * 0.9); ctx.fillStyle = def.color;
+      }
       if (def.frame === 'rotor') {
         ctx.lineWidth = Math.max(1.5, size / 4);
         ctx.strokeStyle = def.color;

@@ -115,6 +115,20 @@ DD.Drones = (function () {
       const t = nearestOf(d, g.towers.filter(t => !t.wrecked));
       return t ? { type: 'tower', tower: t } : choose.nearest(d, g);
     },
+    // Sledge: goes after your logistics. Support towers first (Engineer Posts, Overseers, Field Depots),
+    // then the road that cuts off the most, then strategic sites.
+    siege(d, g) {
+      const support = g.towers.filter(t => !t.wrecked && ['support', 'repair', 'depot'].includes(t.stats ? t.stats.kind : t.def.kind));
+      const t = nearestOf(d, support);
+      if (t) return { type: 'tower', tower: t };
+      const tile = DD.Network.bestCut(g);
+      if (tile) {
+        g.claimedRoads.add(tile.r * g.map.cols + tile.c);
+        d.claim = tile.r * g.map.cols + tile.c;
+        return { type: 'road', tile };
+      }
+      return choose.bomber(d, g);
+    },
     carrier(d, g) {
       const civ = liveCivs(g).sort((a, b) => b.hp - a.hp)[0];
       return civ ? { type: 'site', site: civ } : null;
@@ -140,6 +154,17 @@ DD.Drones = (function () {
         d.bombCd = d.def.bombEvery;
         g.hitStructure(d.tgt, d.def.dmg, d);
         g.explode(d.x + g.aiRng.range(-6, 6), d.y + g.aiRng.range(-6, 6), 10);
+      }
+      return;
+    }
+    if (ai === 'siege') { // hovers and bombs; one bomb wrecks a road hex
+      d.hovering = true;
+      d.bombCd -= dt;
+      if (d.bombCd <= 0) {
+        d.bombCd = d.def.bombEvery;
+        g.explode(d.x + g.aiRng.range(-6, 6), d.y + g.aiRng.range(-6, 6), 18);
+        if (d.tgt.type === 'road') { g.cutRoad(d.tgt.tile, 'Sledge'); retarget(d, g); }
+        else g.hitStructure(d.tgt, d.def.dmg, d);
       }
       return;
     }
