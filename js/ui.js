@@ -115,7 +115,7 @@ DD.UI = class {
         }
         break;
       }
-      case 'choose': err = g.choose(+arg); if (!err) this.closeModal(); break;
+      case 'choose': err = g.choose(+arg); if (!err) { this.closeModal(); this.showFreeTier(); } break;
       case 'newrun': this.showStart(); break;
       case 'retry': this.started = true; this.app.newRun(g.seed, g.daily); break;
       case 'start': err = this.startRun(arg); break;
@@ -299,6 +299,15 @@ DD.UI = class {
     this.handsOff();
   }
 
+  // After the black market event, select the tower that got the free tier so its new upgrade is visible.
+  showFreeTier() {
+    const t = this.g.lastFreeTier;
+    if (!t) return;
+    this.g.lastFreeTier = null;
+    this.select(t);
+    this.toast(`${t.def.name} got a free upgrade: ${t.def.paths[t.path].tiers[t.level - 1].name}`);
+  }
+
   // Hands-off mode: picks a random option on each briefing and launches wave 1, after a short pause so you can see it.
   // Everything goes through the normal game actions, so replays and the leaderboard work the same.
   handsOff() {
@@ -315,7 +324,7 @@ DD.UI = class {
     const ch = g.pending[0];
     const order = ch.options.map((o, i) => i).filter(i => !(ch.options[i].cost && g.funds < ch.options[i].cost));
     for (let k = order.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [order[k], order[j]] = [order[j], order[k]]; }
-    for (const i of order) if (!g.choose(i)) { this.closeModal(); this.toast(`Hands-off picked: ${ch.options[i].label}`); break; }
+    for (const i of order) if (!g.choose(i)) { this.closeModal(); this.toast(`Hands-off picked: ${ch.options[i].label}`); this.showFreeTier(); break; }
     this.refresh(true);
   }
 

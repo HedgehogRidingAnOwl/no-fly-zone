@@ -2311,7 +2311,9 @@ DD.Game = class {
         if (rec) { rec.path = path; rec.level = t.level; }
         this.refreshAllTowers();
         t.hp = Math.max(1, Math.round(t.hp * 0.7));
-        this.log(`${t.def.name} got ${tier.name} for free.`, 'good');
+        this.log(`Black market ammo: your ${t.def.name} got tier ${t.level}, ${tier.name} (${tier.desc}), and lost 30% HP.`, 'good');
+        this.effects.push({ kind: 'ring', x: t.x, y: t.y, r: 30, life: 2, max: 2, color: '#ffd27a' });
+        this.lastFreeTier = t; // the UI selects it so you can see which tower it was
         break;
       }
       default: break;
