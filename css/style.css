@@ -288,21 +288,13 @@ h2 { font: 600 13px/1 'Chakra Petch', system-ui, sans-serif; letter-spacing: .02
 .recap-table .fate { color: var(--quiet); font-size: 13px; }
 
 /* ---------- touch building and phone layout ---------- */
-.rail-tabs, .sheet-x, .rotate-hint, .stat .short { display: none; }
+.rail-tabs, .sheet-x, .board .minimap, .map-fit, .stat .short { display: none; }
 /* Touch: the first tap previews a tower, this pill confirms it */
 .confirm { position: absolute; z-index: 6; display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 10px; background: rgba(16, 24, 20, .96); border: 1px solid var(--accent); border-radius: 12px; box-shadow: 0 6px 18px rgba(0, 0, 0, .5); white-space: nowrap; font-size: 13px; font-weight: 600; }
 .confirm i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
 .confirm button { width: 44px; height: 44px; border-radius: 9px; font-size: 18px; font-weight: 700; }
 .confirm .cf-no { background: var(--panel-2); border: 1px solid var(--line); }
 .confirm .cf-yes { background: var(--accent); color: #062010; border: 0; }
-
-/* Phone held upright: suggest turning it (the full layout for this comes later) */
-@media (orientation: portrait) and (max-width: 600px) {
-  .board { display: flex; flex-direction: column; }
-  .rotate-hint { display: block; order: -1; margin-bottom: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-size: 13px; color: var(--quiet); }
-  .rotate-hint .linkish { min-height: 32px; }
-  body.no-rotate-hint .rotate-hint { display: none; }
-}
 
 /* Phone held sideways: the whole map in the middle, thumb rails on both sides.
    Left rail: wave stats, speed and Launch. Right rail: tabs for Build, Support, Intel and Log.
@@ -366,4 +358,71 @@ h2 { font: 600 13px/1 'Chakra Petch', system-ui, sans-serif; letter-spacing: .02
   .start h2 { font-size: 26px; }
   .ccard { min-height: 0; padding: 10px 12px; }
   .choice-grid { margin-top: 8px; }
+}
+
+/* Phone held upright: compact stats on top, a zoomed map you can pan and pinch, then a launch row
+   and a dock with Build / Support / Intel / Log tabs. Towers and sites open a bottom sheet. */
+@media (orientation: portrait) and (max-width: 600px) {
+  body {
+    display: grid; height: 100vh; height: 100dvh; overflow: hidden;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "stats stats board-btn help" "board board board board" "speed auto launch launch" "panel panel panel panel";
+  }
+  .topbar, .controls, .layout { display: contents; }
+  .brand { display: none; }
+  .stats {
+    grid-area: stats; flex-wrap: nowrap; align-items: center; gap: 14px; min-width: 0; overflow: hidden;
+    padding: calc(6px + env(safe-area-inset-top, 0px)) 0 6px max(12px, env(safe-area-inset-left, 0px));
+  }
+  .stat b { font-size: 16px; }
+  .stat span { font-size: 11px; }
+  .stat:has(.short) span:not(.short) { display: none; }
+  .stat .short { display: inline; }
+  .stat.kills { display: none; }
+  .board-btn { grid-area: board-btn; align-self: center; min-height: 40px; font-size: 12px; margin-top: env(safe-area-inset-top, 0px); }
+  #helpBtn { grid-area: help; align-self: center; margin: env(safe-area-inset-top, 0px) max(10px, env(safe-area-inset-right, 0px)) 0 8px; min-width: 44px; min-height: 40px; }
+  .board-btn:not([hidden]) { margin-left: 8px; }
+
+  .board { grid-area: board; overflow: hidden; touch-action: none; background: #0b120e; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); min-height: 0; }
+  .board canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; border: 0; border-radius: 0; max-width: none; }
+  .board .minimap.on { display: block; position: absolute; left: 8px; top: auto; bottom: 8px; width: 112px; height: 68px; border: 1px solid var(--line); border-radius: 8px; background: #070b09; z-index: 4; touch-action: none; }
+  .map-fit { display: flex; align-items: center; justify-content: center; position: absolute; right: 8px; bottom: 8px; width: 44px; height: 44px; z-index: 4; border-radius: 10px; background: rgba(16, 24, 20, .94); border: 1px solid var(--line); color: var(--ink); font-size: 20px; }
+
+  .speed { grid-area: speed; margin: 8px 0 0 max(8px, env(safe-area-inset-left, 0px)); }
+  .speed button { min-height: 44px; padding: 0 10px; }
+  .autoplay { grid-area: auto; margin: 8px 0 0 8px; }
+  .autoplay select { width: 100%; min-height: 44px; font-size: 12px; padding: 0 4px; }
+  .launch { grid-area: launch; margin: 8px max(8px, env(safe-area-inset-right, 0px)) 0 8px; min-height: 44px; padding: 8px 10px; white-space: normal; line-height: 1.1; }
+
+  .panel {
+    grid-area: panel; display: flex; flex-direction: column; gap: 6px; height: calc(150px + env(safe-area-inset-bottom, 0px));
+    padding: 8px max(8px, env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px));
+  }
+  .rail-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; flex: none; }
+  .rail-tabs button { min-height: 34px; padding: 0; font-size: 12px; font-weight: 600; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; color: var(--quiet); }
+  .rail-tabs button.on { background: var(--accent); color: #062010; border-color: var(--accent); }
+  .panel .card { display: none; flex: 1; min-height: 0; overflow-y: auto; padding: 0; border: 0; background: transparent; }
+  .panel .card h2 { display: none; }
+  .panel[data-pane="build"] [data-card="build"], .panel[data-pane="supports"] [data-card="supports"],
+  .panel[data-pane="intel"] [data-card="intel"], .panel[data-pane="log"] [data-card="log"] { display: block; }
+  .panel [data-card="build"] { overflow: hidden; }
+  .tools { display: flex; gap: 6px; height: 100%; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; }
+  .tool { flex: none; width: 92px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 3px; padding: 6px 8px; scroll-snap-align: start; }
+  .tool .dot { width: 14px; height: 14px; }
+  .tool .nm { font-size: 12px; }
+  .tool .meta { font-size: 11px; white-space: normal; }
+
+  body.sel-open .panel .sel-card {
+    display: block; position: fixed; left: 0; right: 0; bottom: 0; max-height: 62dvh; z-index: 7; overflow-y: auto; overscroll-behavior: contain;
+    background: var(--panel); border: 0; border-top: 1px solid var(--accent); border-radius: 16px 16px 0 0;
+    padding: 12px max(14px, env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px));
+    box-shadow: 0 -10px 30px rgba(0, 0, 0, .5);
+  }
+  .sheet-x { display: flex; align-items: center; justify-content: center; float: right; width: 44px; height: 44px; margin: -4px -4px 4px 8px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; color: var(--ink); font-size: 14px; }
+  .sel-card .tier button, .sel-card .row-btns button { min-height: 44px; }
+  .sel-card .prio button { min-height: 38px; padding: 4px 10px; }
+
+  .modal-wrap { padding: 10px; }
+  .modal { padding: 16px; max-height: calc(100% - 20px); }
 }

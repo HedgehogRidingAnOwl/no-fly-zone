@@ -9,11 +9,19 @@ DD.Render = class {
 
   setGame(g) {
     this.g = g;
-    this.dpr = Math.min(2, window.devicePixelRatio || 1);
+    // Zoomed-in phones (portrait) draw at a higher resolution so hexes stay sharp
+    this.dpr = Math.min(this.zoomRes > 1 ? 3 : 2, (window.devicePixelRatio || 1) * (this.zoomRes || 1));
     this.canvas.width = Math.round(g.width * this.dpr);
     this.canvas.style.setProperty('--ar', g.width / g.height); // lets CSS fit the map to the window on wide screens
     this.canvas.height = Math.round(g.height * this.dpr);
     this.terrain = this.buildTerrain();
+  }
+
+  setZoomRes(z) {
+    z = Math.round(z * 4) / 4;
+    if (this.zoomRes === z) return;
+    this.zoomRes = z;
+    if (this.g) this.setGame(this.g);
   }
 
   hexPath(ctx, x, y, size) {
