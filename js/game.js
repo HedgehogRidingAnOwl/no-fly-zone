@@ -26,7 +26,7 @@ DD.Game = class {
     this.phase = 'choice';         // choice | build | wave | over
     this.buildTimer = null;        // null = no clock (first build phase)
     this.autoPlay = true;          // on: next wave starts after a short countdown. off: waits for Launch
-    this.towers = []; this.drones = []; this.projectiles = []; this.effects = []; this.clouds = []; this.jets = [];
+    this.towers = []; this.drones = []; this.projectiles = []; this.effects = []; this.clouds = []; this.jets = []; this.smokes = []; this.fires = [];
     this.kites = [];               // Kitehawk interceptor drones in the air
     this.spawnQueue = [];
     this.time = 0;
@@ -884,6 +884,28 @@ DD.Game = class {
     return ev * mul;
   }
 
+  // Stealth: a Wraith can be targeted only near an Overseer FCR (its range + 2 hexes) or inside a working Radar Station's radius
+  // (or by a tower it flies right next to, see Towers.candidates)
+  reveals(d) {
+    const extra = DD.DRONES.wraith.stealth.fcrReveal * this.U;
+    for (const o of this.towers) if (o.stats && o.stats.kind === 'support' && o.supplied && !o.wrecked && DD.M.hypot(d.x - o.x, d.y - o.y) <= o.range + extra) return true;
+    const R = DD.CONFIG.radarRadius * this.U;
+    return this.map.sites.some(s => s.type === 'radar' && this.stratActive(s) && DD.M.hypot(d.x - s.x, d.y - s.y) <= R);
+  }
+  inSmoke(p) { for (const s of this.smokes) if (DD.M.hypot(p.x - s.x, p.y - s.y) <= s.r) return true; return false; }
+
+  // Salamander firebomb: sets a hex and its neighbours burning. Fire damages towers and sites standing in it.
+  firebomb(c, r, by) {
+    const F = by.def.fire;
+    for (const [nc, nr] of [[c, r], ...DD.Hex.neighbors(c, r)]) {
+      if (!this.inside(nc, nr)) continue;
+      const tile = this.tile(nc, nr);
+      if (tile.terrain === 'water') continue;
+      this.fires.push({ c: nc, r: nr, x: tile.pos.x, y: tile.pos.y, dps: F.dps, life: F.time, max: F.time, by: { type: by.type } });
+    }
+    this.explode(this.tile(c, r).pos.x, this.tile(c, r).pos.y, 22);
+  }
+
   // perHit = false for continuous damage (lasers, flak clouds), which ignores armor
   damageDrone(d, amount, src, perHit = true) {
     if (d.dead) return;
@@ -1067,6 +1089,17 @@ DD.Game = class {
       for (const d of this.drones) if (!d.dead && (c.line ? DD.Towers.segDist(d, c) : DD.M.hypot(d.x - c.x, d.y - c.y)) <= c.r) this.damageDrone(d, c.dps * dt, c.from, false);
     }
     this.clouds = this.clouds.filter(c => c.life > 0);
+
+    // Moth smoke and Salamander fires
+    for (const s of this.smokes) s.life -= dt;
+    this.smokes = this.smokes.filter(s => s.life > 0);
+    for (const f of this.fires) {
+      f.life -= dt;
+      const tile = this.tile(f.c, f.r);
+      if (tile.tower && !tile.tower.wrecked) this.hitStructure({ type: 'tower', tower: tile.tower }, f.dps * dt, f.by);
+      if (tile.site) this.hitStructure({ type: 'site', site: tile.site }, f.dps * dt, f.by);
+    }
+    this.fires = this.fires.filter(f => f.life > 0);
 
     // Air patrol jets
     for (const j of this.jets) {

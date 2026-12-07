@@ -63,6 +63,9 @@ DD.Towers = (function () {
       if (d.dead || d.hijacked) continue;
       const dd = dist(t, d);
       if (dd > range || dd < t.minR) continue;
+      if (!d.revealed && dd > d.def.stealth.seeAt * g.U) continue; // Wraith outside FCR/radar cover: only seen up close
+      // Moth smoke: a tower in smoke, or aiming at a drone in smoke, sees less far. Radar-guided SAMs don't care.
+      if (dd > range * DD.DRONES.moth.smoke.rangeMul && t.stats.kind !== 'missile' && g.smokes.length && (g.inSmoke(t) || g.inSmoke(d))) continue;
       if (filter && !filter(d)) continue;
       // SAMs won't spend missiles on small drones (decoys still look like Lances to them)
       if (t.stats.noSmall && DD.DRONES[(d.def.looksLike && !g.radarOnline()) ? d.def.looksLike : d.type].size === 'small') continue;
@@ -168,6 +171,7 @@ DD.Towers = (function () {
       for (const o of g.towers) if (!o.wrecked && o.hp < o.maxHp && DD.Hex.dist(o.c, o.r, t.c, t.r) <= R.range) o.hp = Math.min(o.maxHp, o.hp + R.hps * dt);
     }
     if (!t.supplied || t.jammedUntil > g.time) return;
+    if (t.tick && !t.tick.dead) return; // a Tick is sitting on it
     const s = t.stats;
 
     if (s.kind === 'rail') updateRail(t, dt, g);
@@ -401,7 +405,7 @@ DD.Towers = (function () {
     for (const o of g.kites) if (o !== k && !o.dead && o.target) taken.add(o.target);
     let best = null, bestScore = Infinity;
     for (const d of g.drones) {
-      if (d.dead || d.hijacked) continue;
+      if (d.dead || d.hijacked || !d.revealed) continue;
       const dd = dist(k, d);
       const score = (taken.has(d) ? 1e7 : 0) + (mode === 'strong' ? -d.hp : mode === 'weak' ? d.hp : mode === 'far' ? -dd : mode === 'close' ? dd : d.goalDist + dd * 0.5);
       if (score < bestScore) { bestScore = score; best = d; }
