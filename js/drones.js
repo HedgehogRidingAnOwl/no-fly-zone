@@ -11,7 +11,7 @@ DD.Drones = (function () {
     const c = g.mapCenter();
     return {
       id: g.nextId++, type, def, x, y, hp, maxHp: hp,
-      heading: Math.atan2(c.y - y, c.x - x),
+      heading: DD.M.atan2(c.y - y, c.x - x),
       tgt: null, waypoints: [], dead: false, goalDist: 1e9,
       phase: g.aiRng.random() * Math.PI * 2, t: 0, scanCd: 0,
       launchCd: def.launchEvery || 0, bombCd: def.bombEvery || 0, pathTimer: 0,
@@ -37,7 +37,7 @@ DD.Drones = (function () {
     return tgt;
   }
 
-  const d2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const d2 = (a, b) => DD.M.hypot(a.x - b.x, a.y - b.y);
 
   function nearestOf(d, list) {
     let best = null, bd = Infinity;
@@ -86,9 +86,9 @@ DD.Drones = (function () {
       for (let i = 1; i <= n; i++) {
         const f = i / (n + 1);
         const mx = d.x + (site.x - d.x) * f, my = d.y + (site.y - d.y) * f;
-        const ang = Math.atan2(site.y - d.y, site.x - d.x) + Math.PI / 2;
+        const ang = DD.M.atan2(site.y - d.y, site.x - d.x) + Math.PI / 2;
         const off = g.aiRng.range(2, 4) * g.U * (g.aiRng.chance(0.5) ? 1 : -1);
-        d.waypoints.push(g.clampToMap({ x: mx + Math.cos(ang) * off, y: my + Math.sin(ang) * off }));
+        d.waypoints.push(g.clampToMap({ x: mx + DD.M.cos(ang) * off, y: my + DD.M.sin(ang) * off }));
       }
       return { type: 'site', site };
     },
@@ -191,26 +191,26 @@ DD.Drones = (function () {
   function wrapAngle(a) { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; }
 
   function moveRotor(d, gx, gy, spd, dt) {
-    const dx = gx - d.x, dy = gy - d.y, dist = Math.hypot(dx, dy) || 1;
+    const dx = gx - d.x, dy = gy - d.y, dist = DD.M.hypot(dx, dy) || 1;
     const ux = dx / dist, uy = dy / dist;
     if (dist <= spd * dt) { d.x = gx; d.y = gy; return; }
     let vx = ux * spd, vy = uy * spd;
     if (d.type === 'hornet') { // weave to throw off gunners
-      const w = Math.sin(d.t * 5 + d.phase) * 0.7 * spd;
+      const w = DD.M.sin(d.t * 5 + d.phase) * 0.7 * spd;
       vx += -uy * w; vy += ux * w;
     }
     d.x += vx * dt; d.y += vy * dt;
-    d.heading = Math.atan2(uy, ux);
+    d.heading = DD.M.atan2(uy, ux);
   }
 
   function moveFixed(d, gx, gy, spd, dt, U) {
-    const desired = Math.atan2(gy - d.y, gx - d.x);
-    const dist = Math.hypot(gx - d.x, gy - d.y);
+    const desired = DD.M.atan2(gy - d.y, gx - d.x);
+    const dist = DD.M.hypot(gx - d.x, gy - d.y);
     const turn = d.def.turn * (dist < 1.5 * U ? 4 : 1); // terminal dive
     const diff = wrapAngle(desired - d.heading);
     d.heading += Math.max(-turn * dt, Math.min(turn * dt, diff));
-    d.x += Math.cos(d.heading) * spd * dt;
-    d.y += Math.sin(d.heading) * spd * dt;
+    d.x += DD.M.cos(d.heading) * spd * dt;
+    d.y += DD.M.sin(d.heading) * spd * dt;
   }
 
   function update(d, dt, g) {
@@ -262,10 +262,10 @@ DD.Drones = (function () {
     let gx = goal.x, gy = goal.y;
     if (d.waypoints.length) {
       const wp = d.waypoints[0];
-      if (Math.hypot(wp.x - d.x, wp.y - d.y) < 0.6 * U) d.waypoints.shift();
+      if (DD.M.hypot(wp.x - d.x, wp.y - d.y) < 0.6 * U) d.waypoints.shift();
       if (d.waypoints.length) { gx = d.waypoints[0].x; gy = d.waypoints[0].y; }
     }
-    d.goalDist = Math.hypot(goal.x - d.x, goal.y - d.y);
+    d.goalDist = DD.M.hypot(goal.x - d.x, goal.y - d.y);
 
     const arriveR = (d.def.frame === 'rotor' ? 0.25 : 0.45) * U;
     if (!d.waypoints.length && d.goalDist < arriveR) { arrive(d, dt, g); return; }

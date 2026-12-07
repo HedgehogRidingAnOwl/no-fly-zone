@@ -49,7 +49,7 @@ DD.Hex = (function () {
       const pts = [];
       for (let i = 0; i < 6; i++) {
         const a = Math.PI / 180 * (60 * i - 30);
-        pts.push([x + size * Math.cos(a), y + size * Math.sin(a)]);
+        pts.push([x + size * DD.M.cos(a), y + size * DD.M.sin(a)]);
       }
       return pts;
     },

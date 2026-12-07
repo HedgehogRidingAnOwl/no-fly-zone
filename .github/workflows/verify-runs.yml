@@ -6,7 +6,12 @@ name: Verify runs
 on:
   schedule:
     - cron: "*/10 * * * *"
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      recheck:
+        description: Also re-check runs rejected because their replay failed (after a checker fix)
+        type: boolean
+        default: false
 concurrency:
   group: verify-runs
   cancel-in-progress: false
@@ -22,7 +27,7 @@ jobs:
         with:
           node-version: 24
       - name: Check pending runs
-        run: node tools/verify-runs.js --minutes 8
+        run: node tools/verify-runs.js --minutes 8 ${{ inputs.recheck && '--recheck' || '' }}
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL }} # the URL isn't secret, so a repository variable works too
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
