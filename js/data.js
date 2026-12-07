@@ -30,6 +30,7 @@ DD.CONFIG = {
   hillsRangeBonus: 1,
   forestBuildMul: 1.1,       // towers built in forest cost 10% more (clearing the trees)
   rubbleCount: [4, 7],       // each map scatters this many rubble hexes (min, max): no towers, no roads
+  rubbleBetweenWeight: 8,    // hexes between two civilian sites are this many times likelier to be rubble
   bulwarkLinkMax: 2, // Bulwark fire-control link: most links one Bulwark can draw a bonus from
   radarRadius: 5, radarRangeBonus: 1, radarAccBonus: 0.10,
   nightAccLoss: 0.2,         // night waves: every tower x0.8 accuracy (bounties x2)
@@ -74,7 +75,7 @@ DD.TERRAIN = {
   forest: { name: 'Forest', color: '#1a3022', build: true },
   hills:  { name: 'Hills',  color: '#2e3125', build: true },
   water:  { name: 'Water',  color: '#11253a', build: false },
-  rubble: { name: 'Rubble', color: '#2f2c29', build: false },
+  rubble: { name: 'Rubble', color: '#3a3c40', build: false },
 };
 
 // Sites. "civ" sites lose you the run when all are gone; "strat" sites give bonuses while connected.
