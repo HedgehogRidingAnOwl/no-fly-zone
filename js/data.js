@@ -34,7 +34,7 @@ DD.CONFIG = {
   powerLossAcc: 0.05,        // losing the Power Plant (spotlights go dark): every tower -5% accuracy
   airfieldCooldownMul: 0.8,
   // Ways to raise the supply cap
-  fieldDepot: { supply: 4, costStep: 75, blast: 80 },  // each Field Depot you place: +4 supply; each one costs 75 more than the last
+  fieldDepot: { supply: 4, costStep: 50, cheap: 6, rampMul: 1.5, blast: 80 },  // +4 supply each. The first 6 cost 50 more each (150..400); after that each one costs 1.5x the last
   postWaveRepair: 0.25,      // towers recover this share of max HP after each wave (Engineer Posts do the rest)
   wreckScrap: 0.1,           // clearing a wreck refunds this share of what was invested
   depotUpgrades: [                                               // Supply Depot tiers: each adds supply to every working Field Depot, while the Supply Depot is connected
@@ -44,6 +44,7 @@ DD.CONFIG = {
   ],
   hpScaleFromWave: 12, hpScalePerWave: 0.06,
   hpScaleLateWave: 25, hpScaleLatePerWave: 0.06, // from this wave drone HP climbs twice as fast
+  specialHpFrom: 15, specialHpPerWave: 0.04, // ability drones (Cicada, Viper, Moth, Wraith, Tick, Salamander) gain this much extra HP per wave from here
   // Late waves get denser, not just longer: bigger groups, shorter gaps, and swarms that carry heavy escorts
   lateFrom: 10, lateSwarmGrowth: 0.6, lateGroupGrowth: 1 / 8, lateGapShrink: 0.025, lateGapMin: 0.4,
   escortFrom: 12, escortChance: 0.45,
@@ -302,7 +303,7 @@ DD.TOWERS = {
   fielddepot: {
     name: 'Field Depot', role: 'Supply dump', color: '#d8c59a',
     cost: 150, supply: 0, hp: 130, range: 0, kind: 'depot',
-    desc: 'Raises your supply cap by 4 while it touches a connected road (+1 more for each Supply Depot upgrade, while the Supply Depot is connected and working). Each one costs 75 more than the last. If drones destroy it, its stores explode: 80 damage to every tower and site on a bordering hex, bordering roads are cut, and a neighbouring depot can go up too. Spread them out.',
+    desc: 'Raises your supply cap by 4 while it touches a connected road (+1 more for each Supply Depot upgrade, while the Supply Depot is connected and working). The first 6 cost 50 more each (150 to 400). After that each one costs 1.5x the last, so a big depot network gets expensive fast. If drones destroy it, its stores explode: 80 damage to every tower and site on a bordering hex, bordering roads are cut, and a neighbouring depot can go up too. Spread them out.',
     paths: [],
   },
 };
@@ -320,13 +321,13 @@ DD.DRONES = {
   termite:  { name: 'Termite',  role: 'Sapper (cuts roads)', frame: 'rotor', size: 'small',  speed: 1.4, hp: 60,   evasion: 0.3,  dmg: 15,  bounty: 14,  cost: 12, unlock: 8, ai: 'sapper',  color: '#c8ff5a', max: 3, cutTime: 2 },
   sledge:   { name: 'Sledge',   role: 'Siege hexacopter',    frame: 'rotor', size: 'heavy',  speed: 0.55, hp: 1100, evasion: 0,   dmg: 90,  bounty: 100, cost: 80, unlock: 18, ai: 'siege',   color: '#ff9a3c', bombEvery: 1.5, armor: 7, max: 2 },
   shepherd: { name: 'Shepherd', role: 'Swarm controller (mini-boss)', frame: 'fixed', size: 'heavy', speed: 0.6, hp: 900, evasion: 0, dmg: 150, bounty: 90, cost: 45, unlock: 12, ai: 'carrier', color: '#ff7a59', turn: 0.6, miniBoss: true, launchEvery: 7, launchCount: 2, armor: 4, max: 2 },
-  cicada:   { name: 'Cicada',   role: 'EW escort (jammer)',  frame: 'rotor', size: 'medium', speed: 1.3, hp: 85,   evasion: 0,    dmg: 20,  bounty: 6,   cost: 6,  unlock: 7, ai: 'escort',  color: '#5ad7ff', max: 2, aura: { radius: 2.5, evasion: 0.25 } },
-  viper:    { name: 'Viper',    role: 'Radar hunter (HARM)',  frame: 'fixed', size: 'medium', speed: 1.3, hp: 120,  evasion: 0.1,  dmg: 60,  bounty: 8,   cost: 8,  unlock: 9, ai: 'harm',    color: '#e8ff6b', turn: 1.2, armor: 2, max: 2, missiles: 2, launchRange: 5, launchCd: 2.5 },
-  moth:     { name: 'Moth',     role: 'Smoke layer',          frame: 'fixed', size: 'medium', speed: 1.1, hp: 100,  evasion: 0.1,  dmg: 0,   bounty: 8,   cost: 7,  unlock: 10, ai: 'smoke',   color: '#b8b2a6', turn: 1.1, max: 2, smokes: 4, smoke: { every: 2.5, radius: 1.5, time: 10, rangeMul: 0.6 } },
-  wraith:   { name: 'Wraith',   role: 'Stealth strike wing',  frame: 'fixed', size: 'medium', speed: 1.4, hp: 90,   evasion: 0.15, dmg: 70,  bounty: 12,  cost: 9,  unlock: 11, ai: 'strike',  color: '#8f9bb3', turn: 1.0, max: 3, stealth: { seeAt: 2, fcrReveal: 2 } },
-  tick:     { name: 'Tick',     role: 'Parasite (shuts towers down)', frame: 'rotor', size: 'small', speed: 1.5, hp: 60, evasion: 0.2, dmg: 5, bounty: 8, cost: 7, unlock: 13, ai: 'parasite', color: '#ff5fa2', max: 3 },
-  salamander:{ name: 'Salamander', role: 'Incendiary bomber',  frame: 'rotor', size: 'medium', speed: 1.0, hp: 140, evasion: 0.05, dmg: 30, bounty: 12,  cost: 10, unlock: 14, ai: 'incendiary', color: '#ff7b2e', armor: 3, max: 2, firebombs: 2, fire: { dps: 6, time: 10 } },
-  fang:     { name: 'Fang',     role: 'Anti-radiation missile', frame: 'fixed', size: 'small', speed: 3.2, hp: 14, evasion: 0.35, dmg: 70,  bounty: 2,   cost: 0,  unlock: 99, ai: 'arm',     color: '#fff3a8', turn: 5, munition: true },
+  cicada:   { name: 'Cicada',   role: 'EW escort (jammer)',  frame: 'rotor', size: 'medium', speed: 1.3, hp: 110,  evasion: 0,    dmg: 20,  bounty: 6,   cost: 6,  unlock: 7, ai: 'escort',  color: '#5ad7ff', max: 2, maxGrow: 8, special: true, armor: 2, aura: { radius: 3, evasion: 0.35 } },
+  viper:    { name: 'Viper',    role: 'Radar hunter (HARM)',  frame: 'fixed', size: 'medium', speed: 1.3, hp: 160,  evasion: 0.1,  dmg: 60,  bounty: 8,   cost: 8,  unlock: 9, ai: 'harm',    color: '#e8ff6b', turn: 1.2, armor: 3, max: 2, maxGrow: 8, special: true, missiles: 3, launchRange: 6, launchCd: 2 },
+  moth:     { name: 'Moth',     role: 'Smoke layer',          frame: 'fixed', size: 'medium', speed: 1.2, hp: 140,  evasion: 0.15, dmg: 0,   bounty: 8,   cost: 7,  unlock: 10, ai: 'smoke',   color: '#b8b2a6', turn: 1.1, max: 2, maxGrow: 8, special: true, armor: 2, smokes: 6, smoke: { every: 2, radius: 2, time: 12, rangeMul: 0.5 } },
+  wraith:   { name: 'Wraith',   role: 'Stealth strike wing',  frame: 'fixed', size: 'medium', speed: 1.5, hp: 120,  evasion: 0.15, dmg: 100, bounty: 12,  cost: 9,  unlock: 11, ai: 'strike',  color: '#8f9bb3', turn: 1.0, max: 3, maxGrow: 6, special: true, armor: 2, stealth: { seeAt: 1.5, fcrReveal: 2 } },
+  tick:     { name: 'Tick',     role: 'Parasite (shuts towers down)', frame: 'rotor', size: 'small', speed: 1.6, hp: 90, evasion: 0.25, dmg: 10, bounty: 8, cost: 7, unlock: 13, ai: 'parasite', color: '#ff5fa2', max: 3, maxGrow: 6, special: true, armor: 2 },
+  salamander:{ name: 'Salamander', role: 'Incendiary bomber',  frame: 'rotor', size: 'medium', speed: 1.0, hp: 220, evasion: 0.05, dmg: 40, bounty: 12,  cost: 10, unlock: 14, ai: 'incendiary', color: '#ff7b2e', armor: 4, max: 2, maxGrow: 8, special: true, firebombs: 3, fire: { dps: 10, time: 12 } },
+  fang:     { name: 'Fang',     role: 'Anti-radiation missile', frame: 'fixed', size: 'small', speed: 3.4, hp: 20, evasion: 0.4, dmg: 90,  bounty: 2,   cost: 0,  unlock: 99, ai: 'arm',     color: '#fff3a8', turn: 5, munition: true },
   hivemother:{ name: 'Hivemother', role: 'Carrier (boss)',   frame: 'fixed', size: 'heavy',  speed: 0.5, hp: 2500, evasion: 0,    dmg: 300, bounty: 240, cost: 0,  unlock: 99, ai: 'carrier', color: '#ff2e2e', turn: 0.5, boss: true, launchEvery: 6, launchCount: 4, armor: 8 },
 };
 
