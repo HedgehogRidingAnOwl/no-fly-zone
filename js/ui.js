@@ -635,9 +635,9 @@ DD.UI = class {
     const alive = civs.filter(s => !s.destroyed).length;
     const used = g.supplyUsed(), cap = g.supplyCap();
     this.setHTML('stats', `
-      <div class="stat"><b>${g.wave}</b><span>Wave</span></div>
-      <div class="stat"><b>${Math.floor(g.funds)}</b><span>Funds</span></div>
-      <div class="stat ${used >= cap ? 'bad' : ''}"><b>${used}/${cap}</b><span>Supply</span></div>
+      <div class="stat wave"><b>${g.wave}</b><span>Wave</span></div>
+      <div class="stat funds"><b>${Math.floor(g.funds)}</b><span>Funds</span></div>
+      <div class="stat supply ${used >= cap ? 'bad' : ''}"><b>${used}/${cap}</b><span>Supply</span></div>
       <div class="stat ${alive <= 1 ? 'bad' : ''}"><b>${alive}/${civs.length}</b><span>Civilian sites</span><span class="short">Civ</span></div>
       <div class="stat kills"><b>${g.kills}</b><span>Kills</span></div>${g.mods.night && g.phase === 'wave' ? '<div class="stat bad" title="Night wave: every tower -20% accuracy, bounties x2"><b>Night</b><span>-20% acc</span></div>' : ''}`);
     const btn = this.$('launchBtn');
