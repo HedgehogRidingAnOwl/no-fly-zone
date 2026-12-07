@@ -286,3 +286,84 @@ h2 { font: 600 13px/1 'Chakra Petch', system-ui, sans-serif; letter-spacing: .02
 .recap-table .rank { width: 2em; color: var(--quiet); }
 .recap-table .ttier { display: block; font-size: 12px; color: var(--quiet); }
 .recap-table .fate { color: var(--quiet); font-size: 13px; }
+
+/* ---------- touch building and phone layout ---------- */
+.rail-tabs, .sheet-x, .rotate-hint, .stat .short { display: none; }
+/* Touch: the first tap previews a tower, this pill confirms it */
+.confirm { position: absolute; z-index: 6; display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 10px; background: rgba(16, 24, 20, .96); border: 1px solid var(--accent); border-radius: 12px; box-shadow: 0 6px 18px rgba(0, 0, 0, .5); white-space: nowrap; font-size: 13px; font-weight: 600; }
+.confirm i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+.confirm button { width: 44px; height: 44px; border-radius: 9px; font-size: 18px; font-weight: 700; }
+.confirm .cf-no { background: var(--panel-2); border: 1px solid var(--line); }
+.confirm .cf-yes { background: var(--accent); color: #062010; border: 0; }
+
+/* Phone held upright: suggest turning it (the full layout for this comes later) */
+@media (orientation: portrait) and (max-width: 600px) {
+  .board { display: flex; flex-direction: column; }
+  .rotate-hint { display: block; order: -1; margin-bottom: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-size: 13px; color: var(--quiet); }
+  .rotate-hint .linkish { min-height: 32px; }
+  body.no-rotate-hint .rotate-hint { display: none; }
+}
+
+/* Phone held sideways: the whole map in the middle, thumb rails on both sides.
+   Left rail: wave stats, speed and Launch. Right rail: tabs for Build, Support, Intel and Log.
+   Tapping a tower or site slides a sheet over the right rail. */
+@media (orientation: landscape) and (max-height: 520px) {
+  body { display: flex; height: 100vh; height: 100dvh; overflow: hidden; }
+  .topbar {
+    flex: none; width: 96px; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 6px;
+    padding: 8px 6px 8px max(6px, env(safe-area-inset-left, 0px)); box-sizing: content-box;
+    border-bottom: 0; border-right: 1px solid var(--line); overflow-y: auto; scrollbar-width: none;
+  }
+  .brand { display: none; }
+  .stats { flex: none; flex-direction: column; gap: 1px; }
+  .stat { flex-direction: row-reverse; justify-content: space-between; align-items: baseline; gap: 4px; }
+  .stat b { font-size: 15px; }
+  .stat span { font-size: 11px; }
+  .stat:has(.short) span:not(.short) { display: none; }
+  .stat .short { display: inline; }
+  .stat.kills { display: none; }
+  .controls { flex: 1; flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: flex-end; gap: 6px; }
+  .launch { order: 9; white-space: normal; min-height: 54px; padding: 8px 6px; font-size: 14px; line-height: 1.15; }
+  .autoplay select { width: 100%; min-height: 36px; font-size: 12px; padding: 0 4px; }
+  .speed { display: grid; grid-template-columns: 1fr 1fr; }
+  .speed button { min-height: 36px; padding: 0; }
+  .controls .ghost { min-height: 36px; font-size: 12px; }
+
+  .layout { flex: 1; min-width: 0; height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0; padding: 0; align-items: stretch; }
+  .board { min-height: 0; height: 100%; container-type: size; display: flex; align-items: center; justify-content: center; }
+  .board canvas { width: min(100cqw, 100cqh * var(--ar, 1.65)); height: auto; border-radius: 0; border: 0; }
+
+  .panel {
+    display: flex; flex-direction: column; gap: 6px; width: clamp(128px, 16vw, 156px); height: 100%; overflow-y: auto; overscroll-behavior: contain;
+    padding: 6px max(6px, env(safe-area-inset-right, 0px)) 6px 6px; background: #0c130f; border-left: 1px solid var(--line); scrollbar-width: none;
+  }
+  .rail-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; position: sticky; top: 0; z-index: 1; background: #0c130f; padding-bottom: 2px; }
+  .rail-tabs button { min-height: 34px; padding: 0; font-size: 12px; font-weight: 600; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; color: var(--quiet); }
+  .rail-tabs button.on { background: var(--accent); color: #062010; border-color: var(--accent); }
+  .panel .card { display: none; padding: 0; border: 0; background: transparent; }
+  .panel .card h2 { display: none; }
+  .panel[data-pane="build"] [data-card="build"], .panel[data-pane="supports"] [data-card="supports"],
+  .panel[data-pane="intel"] [data-card="intel"], .panel[data-pane="log"] [data-card="log"] { display: block; }
+  .tools { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .tool { padding: 5px 6px; min-height: 42px; gap: 0 6px; }
+  .tool .nm { font-size: 12px; }
+  .tool .meta { font-size: 11px; }
+  .support { padding: 6px 8px; }
+  .support small { font-size: 11px; }
+
+  body.sel-open .panel .sel-card {
+    display: block; position: fixed; top: 0; right: 0; bottom: 0; width: min(360px, 46vw); z-index: 7; overflow-y: auto; overscroll-behavior: contain;
+    background: var(--panel); border: 0; border-left: 1px solid var(--accent); border-radius: 0;
+    padding: 10px max(12px, env(safe-area-inset-right, 0px)) 16px 12px; box-shadow: -10px 0 30px rgba(0, 0, 0, .5);
+  }
+  .sheet-x { display: flex; align-items: center; justify-content: center; float: right; width: 40px; height: 40px; margin: -4px -4px 4px 8px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; color: var(--ink); font-size: 14px; }
+  .sel-card .tier button, .sel-card .row-btns button { min-height: 40px; }
+  .sel-card .prio button { min-height: 36px; padding: 4px 10px; }
+
+  .modal-wrap { padding: 8px; }
+  .modal { padding: 14px 16px; max-height: calc(100% - 16px); }
+  .modal h2 { font-size: 22px; }
+  .start h2 { font-size: 26px; }
+  .ccard { min-height: 0; padding: 10px 12px; }
+  .choice-grid { margin-top: 8px; }
+}
