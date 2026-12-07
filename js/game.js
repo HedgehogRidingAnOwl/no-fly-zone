@@ -371,19 +371,6 @@ DD.Game = class {
     return null;
   }
 
-  moveTower(t, c, r) {
-    if (!t.stats.canMove || t.wrecked) return "This tower can't move";
-    if (this.phase !== 'build') return 'Can only move between waves';
-    const spot = this.checkTowerSpot(c, r);
-    if (spot) return spot;
-    this.tile(t.c, t.r).tower = null;
-    t.c = c; t.r = r;
-    Object.assign(t, DD.Hex.center(c, r));
-    this.tile(c, r).tower = t;
-    this.afterChange();
-    return null;
-  }
-
   afterChange() {
     DD.Network.apply(this);
     this.refreshAllTowers();
@@ -413,6 +400,18 @@ DD.Game = class {
       const ratio = t.hp / t.maxHp;
       t.maxHp = this.towerMaxHp(t);
       t.hp = Math.max(1, Math.round(t.maxHp * ratio));
+    }
+    // Bulwark fire-control link: each linked Bulwark buffs the Bulwarks touching it. A Bulwark counts at most linkMax links.
+    const links = this.towers.filter(o => o.type === 'bulwark' && o.stats.bulwarkLink && o.supplied && !o.wrecked);
+    this.bulwarkLinks = [];
+    if (links.length) for (const t of this.towers) {
+      if (t.type !== 'bulwark' || t.wrecked) continue;
+      const near = links.filter(o => o !== t && DD.Hex.dist(o.c, o.r, t.c, t.r) === 1);
+      if (!near.length) continue;
+      const n = Math.min(C.bulwarkLinkMax, near.length), bonus = n * near[0].stats.bulwarkLink;
+      t.dmgBonus *= 1 + bonus;
+      t.buffs.push([`Fire-control link (${n}): +${pct(bonus)} damage`, true]);
+      for (const o of near) this.bulwarkLinks.push([o, t]);
     }
     // second pass: accuracy aura from Static Veil (Signal triangulation)
     for (const j of this.towers) {

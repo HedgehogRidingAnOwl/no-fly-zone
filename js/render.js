@@ -450,6 +450,18 @@ DD.Render = class {
 
   drawTowers(ctx, ui) {
     const g = this.g;
+    if (g.bulwarkLinks && g.bulwarkLinks.length) { // Bulwark fire-control links: dashed line under the icons
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,179,71,0.75)'; ctx.lineWidth = 2; ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      const done = new Set();
+      for (const [a, b] of g.bulwarkLinks) {
+        const k = Math.min(a.id, b.id) + ':' + Math.max(a.id, b.id);
+        if (done.has(k)) continue;
+        done.add(k); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+      }
+      ctx.stroke(); ctx.restore();
+    }
     for (const t of g.towers) {
       const { x, y } = t, col = t.def.color;
       const sel = ui.selected === t;
@@ -724,7 +736,7 @@ DD.Render = class {
         ctx.strokeStyle = 'rgba(170,190,255,0.35)'; ctx.lineWidth = 1.5;
         ctx.beginPath(); k.trail.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.lineTo(k.x, k.y); ctx.stroke();
       }
-      ctx.save(); ctx.translate(k.x, k.y); ctx.rotate(k.angle || 0);
+      ctx.save(); ctx.translate(k.x, k.y); ctx.rotate(k.angle || 0); ctx.scale(1.3, 1.3);
       ctx.fillStyle = col; ctx.strokeStyle = '#0f1820'; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(-4, 4.5); ctx.lineTo(-2, 0); ctx.lineTo(-4, -4.5); ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.restore();

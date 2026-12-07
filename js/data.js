@@ -28,6 +28,7 @@ DD.CONFIG = {
   jamTime: 15,               // seconds a tower stays jammed by the Signal Jammers threat
   roadCost: { plains: 3, forest: 6, hills: 9 },
   hillsRangeBonus: 1,
+  bulwarkLinkMax: 2, // Bulwark fire-control link: most links one Bulwark can draw a bonus from
   radarRadius: 5, radarRangeBonus: 1, radarAccBonus: 0.10,
   nightAccLoss: 0.2,         // night waves: every tower x0.8 accuracy (bounties x2)
   powerLossAcc: 0.05,        // losing the Power Plant (spotlights go dark): every tower -5% accuracy
@@ -148,7 +149,7 @@ DD.TOWERS = {
       { name: 'Battery Command', tiers: [
         { name: 'Radar on the move', cost: 150, desc: '+1 range', mods: { range: 1 } },
         { name: 'Faster traverse', cost: 250, desc: '+40% fire rate', mods: { rateMul: 1.4 } },
-        { name: 'Redeployable', cost: 520, desc: 'Can be moved to another hex for free between waves', mods: { canMove: true } },
+        { name: 'Fire-control link', cost: 520, desc: 'Every touching Bulwark gets +25% damage. A Bulwark counts at most 2 links (+50%)', mods: { bulwarkLink: 0.25 } },
         { name: 'Gun Battery HQ', cost: 3750, desc: 'Every Bulwark on the map: +30% damage, +1 range', mods: { batteryAura: true } },
       ] },
     ],
@@ -219,8 +220,8 @@ DD.TOWERS = {
     name: 'Longbow Railgun', role: 'Electromagnetic railgun', color: '#e0e6ff',
     cost: 380, supply: 4, hp: 170, range: 7, minRange: 1.5, dmg: 150, rate: 0.22, acc: 0.9, tracking: 0.5, kind: 'rail', vsHeavy: 1.5, vsSmall: 0.4,
     charge: 1.2, rail: { width: 0.25, loss: 0.3 }, preferHeavy: true,
-    good: 'Heavy and armored drones (x1.5 damage): Lances, Mules, Sledges, Hivemothers. Lines of drones on a straight approach', bad: 'Small drones (x0.4: the slug passes straight through), swarms, drones within 1.5 hexes. Slow: charges 1.2s, then 4s to reload',
-    desc: 'Charges up, then fires a slug that pierces every drone on a line out to its full range. Each drone it passes through takes 25% off the rest. Goes for the healthiest drone by default.',
+    good: 'Heavy and armored drones (x1.5 damage): Lances, Mules, Sledges, Hivemothers. Lines of drones on a straight approach', bad: 'Small drones (x0.4: the slug passes straight through), swarms, drones within 1.5 hexes. Slow: charges 1.2s, then 4.5s to reload',
+    desc: 'Charges up, then fires a slug that pierces every drone on a line out to its full range. Each drone it passes through takes 30% off the rest. Goes for the healthiest drone by default.',
     paths: [
       { name: 'Penetrator', tiers: [
         { name: 'Tungsten slugs', cost: 180, desc: '+40% damage', mods: { dmgMul: 1.4 } },
@@ -230,7 +231,7 @@ DD.TOWERS = {
       ] },
       { name: 'Overcharge', tiers: [
         { name: 'Longer rails', cost: 180, desc: '+2 range', mods: { range: 2 } },
-        { name: 'Wide bore', cost: 280, desc: 'Hits a line 70% wider, no minimum range', mods: { rail: { width: 0.5 }, setMinRange: 0 } },
+        { name: 'Wide bore', cost: 280, desc: 'Hits a line twice as wide, no minimum range', mods: { rail: { width: 0.5 }, setMinRange: 0 } },
         { name: 'Plasma wake', cost: 620, desc: 'The shot leaves a burning line for 2.5s: 35 damage/s to anything crossing it (ignores armor)', mods: { rail: { wake: { dps: 35, time: 2.5 } } } },
         { name: 'Horizon Line', cost: 4200, desc: 'Range 14, the slug flies on to the edge of the map, reloads 40% faster', mods: { setRange: 14, rateMul: 1.4, rail: { full: true } } },
       ] },
@@ -337,7 +338,7 @@ DD.waveBudget = (w) => 20 + 16 * w + 1.5 * w * w + (w > 10 ? 1.5 * (w - 10) * (w
 
 // Targeting modes a tower can be set to (click the tower, or press T to cycle)
 DD.PRIORITIES = {
-  auto:   { name: 'Default',     desc: 'Closest to hitting its target. SAMs go for the biggest fixed-wing drone' },
+  auto:   { name: 'Default',     desc: 'Closest to hitting its target. SAMs go for the biggest fixed-wing drone, Longbows for the healthiest drone' },
   strong: { name: 'Most HP',     desc: 'The healthiest drone in range' },
   weak:   { name: 'Least HP',    desc: 'The most damaged drone in range: finishes kills' },
   far:    { name: 'Furthest',    desc: 'The drone furthest from this tower' },

@@ -3,7 +3,7 @@ const vm = require('vm'), fs = require('fs');
 function load() {
   const ctx = { console, Math, Date, performance: { now: () => 0 } }; ctx.window = ctx; vm.createContext(ctx);
   for (const f of ['data', 'rng', 'hex', 'map', 'network', 'towers', 'drones', 'crews', 'game'])
-    vm.runInContext(fs.readFileSync(`${__dirname}/../js/${f}.js`, 'utf8'), ctx, { filename: f + '.js' });
+    vm.runInContext(fs.readFileSync(require('path').join(__dirname, '..', 'js', f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
   return ctx.DD;
 }
 const DD = load();
@@ -13,6 +13,7 @@ function run(seed) {
   const g = new DD.Game(+seed);
   const pick = () => { while (g.phase === 'choice') g.choose(g.pending[0].kind === 'event' ? 1 : 0) && g.choose(0); };
   pick();
+  if (process.env.FUNDS) g.funds += +process.env.FUNDS; // stress test: rich start, to reach tier 3 clumps
   function roadTo(target) {
     const { cols } = g.map, start = g.map.hq, key = (c, r) => r * cols + c, prev = new Map([[key(start.c, start.r), null]]), q = [[start.c, start.r]];
     let found = null;
@@ -33,8 +34,9 @@ function run(seed) {
       for (const t of g.map.tiles) {
         const d = DD.Hex.dist(t.c, t.r, site.c, site.r);
         if (d > 3 || g.canBuildTower(tp, t.c, t.r) || !DD.Network.isSupplied(g, g.connected, t.c, t.r)) continue;
-        // prefer toward the attack edge
-        if (d < bd) { bd = d; best = t; }
+        // CLUMP=1: prefer hexes touching a tower of the same type (tests adjacency buffs)
+        const score = d - (process.env.CLUMP && g.towers.some(o => o.type === tp && DD.Hex.dist(o.c, o.r, t.c, t.r) === 1) ? 10 : 0);
+        if (score < bd) { bd = score; best = t; }
       }
       if (best) { g.buildTower(tp, best.c, best.r); return true; }
     }
@@ -74,6 +76,7 @@ function run(seed) {
   const recs = Object.values(g.stats.towers);
   const dmg = recs.reduce((a, r) => a + r.dmg, 0);
   const inv = g.towers.reduce((a, t) => a + t.invested, 0);
+  if (process.env.LINKS) console.log(`seed ${seed}: linked Bulwarks ${g.towers.filter(t => t.buffs && t.buffs.some(b => b[0].startsWith("Fire-control"))).length}/${g.towers.length}, t3+ ${g.towers.filter(t => t.level >= 3).length}`);
   return { wave: g.wave, dmg, inv, towers: g.towers.length, t4: g.towers.filter(t => t.level === 4).length };
 }
 const res = seeds.map(run);
