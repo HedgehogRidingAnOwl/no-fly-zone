@@ -15,7 +15,7 @@ DD.Drones = (function () {
       tgt: null, waypoints: [], dead: false, goalDist: 1e9,
       phase: g.aiRng.random() * Math.PI * 2, t: 0, scanCd: 0,
       launchCd: def.launchEvery || 0, bombCd: def.bombEvery || 0, pathTimer: 0,
-      hovering: false, cutTimer: 0,
+      hovering: false, cutTimer: 0, ammo: def.missiles || 0, fireCd: 0,
     };
   }
 
@@ -46,6 +46,10 @@ DD.Drones = (function () {
   }
 
   const liveCivs = (g) => g.map.sites.filter(s => s.kind === 'civ' && !s.destroyed);
+  const nearestSite = (d, list) => { const s = nearestOf(d, list); return s ? { type: 'site', site: s } : null; };
+  // Towers that radiate: what anti-radiation missiles home on
+  const isEmitter = (t) => !t.wrecked && !t.dead && ['jammer', 'support'].includes(t.stats ? t.stats.kind : t.def.kind);
+  const emitters = (g) => g.towers.filter(isEmitter);
 
   const choose = {
     // Hornet: nearest structure. With a Watcher overhead, it goes for your best tower instead.
@@ -129,6 +133,28 @@ DD.Drones = (function () {
       }
       return choose.bomber(d, g);
     },
+    // Cicada: no target of its own. When it has nobody left to escort, it dives the nearest civilian site.
+    escort(d, g) {
+      return nearestSite(d, liveCivs(g));
+    },
+    // Viper: the nearest EW or fire-control tower (Static Veil, Overseer FCR) while it has missiles.
+    // Out of missiles, it dives the nearest tower. Nothing emitting on the map? It strikes a civilian site.
+    harm(d, g) {
+      if (d.ammo > 0) {
+        const e = nearestOf(d, emitters(g));
+        if (e) return { type: 'tower', tower: e };
+        return nearestSite(d, liveCivs(g));
+      }
+      const t = nearestOf(d, g.towers.filter(t => !t.wrecked));
+      return t ? { type: 'tower', tower: t } : nearestSite(d, liveCivs(g));
+    },
+    // Fang missile: locked on at launch. If its emitter goes down first, it looks for another one close by,
+    // then any tower close by, else it falls out of the sky.
+    arm(d, g) {
+      const near = (list, r) => { const o = nearestOf(d, list); return o && d2(d, o) < r * g.U ? o : null; };
+      const t = near(emitters(g), 4) || near(g.towers.filter(t => !t.wrecked), 2);
+      return t ? { type: 'tower', tower: t } : null;
+    },
     carrier(d, g) {
       const civ = liveCivs(g).sort((a, b) => b.hp - a.hp)[0];
       return civ ? { type: 'site', site: civ } : null;
@@ -143,6 +169,44 @@ DD.Drones = (function () {
     d.waypoints = d.def.ai === 'recon' ? d.waypoints : [];
     d.hovering = false;
     d.tgt = choose[d.def.ai](d, g);
+  }
+
+  // ---------- Cicada escort ----------
+  // Every second it picks the drone with the most company within its aura (ties: the toughest one) and
+  // tags along just behind it, so its jamming covers as many drones as possible.
+  function escort(d, dt, g, spd) {
+    const R = d.def.aura.radius * g.U;
+    d.scanCd -= dt;
+    let e = d.escortee;
+    if (!e || e.dead || e.hijacked || d.scanCd <= 0) {
+      d.scanCd = 1;
+      let best = null, bestN = -1, bestHp = -1;
+      for (const o of g.drones) {
+        if (o.dead || o.hijacked || o === d || o.def.ai === 'escort' || o.def.munition || d2(d, o) > 8 * g.U) continue;
+        let n = 0;
+        for (const p of g.drones) if (p !== o && !p.dead && !p.def.munition && p.def.ai !== 'escort' && d2(o, p) <= R) n++;
+        if (n > bestN || (n === bestN && o.maxHp > bestHp)) { best = o; bestN = n; bestHp = o.maxHp; }
+      }
+      e = d.escortee = best;
+    }
+    if (!e) return false; // nobody to escort: dive a civilian site instead
+    d.tgt = null;
+    d.goalDist = e.goalDist + 0.6 * g.U; // it hangs back, so towers on Default targeting shoot the drones in front first
+    d.hovering = false;
+    const gx = e.x - DD.M.cos(e.heading) * 0.6 * g.U, gy = e.y - DD.M.sin(e.heading) * 0.6 * g.U;
+    moveRotor(d, gx, gy, spd, dt);
+    return true;
+  }
+
+  // ---------- Viper missiles ----------
+  function fireFang(d, tower, g) {
+    d.ammo--;
+    d.fireCd = d.def.launchCd;
+    const m = g.spawnDrone('fang', d.x, d.y);
+    m.heading = DD.M.atan2(tower.y - d.y, tower.x - d.x);
+    m.tgt = { type: 'tower', tower };
+    m.from = d.id;
+    g.effects.push({ kind: 'ring', x: d.x, y: d.y, r: 10, life: 0.35, max: 0.35, color: d.def.color });
   }
 
   // ---------- arrival ----------
@@ -236,6 +300,8 @@ DD.Drones = (function () {
       return;
     }
 
+    if (d.def.ai === 'escort' && escort(d, dt, g, spd)) return;
+
     if (!valid(d.tgt, g)) retarget(d, g);
     if (!d.tgt) { // nothing left to attack
       g.removeDrone(d);
@@ -246,6 +312,18 @@ DD.Drones = (function () {
     if (d.def.ai === 'hunter' && d.tgt.type !== 'tower') {
       d.scanCd -= dt;
       if (d.scanCd <= 0) { d.scanCd = 0.5; const t = choose.hunter(d, g); if (t && t.type === 'tower') d.tgt = t; }
+    }
+    // Vipers: keep looking for emitters, and fire Fangs at the one they're after once it's in reach
+    if (d.def.ai === 'harm') {
+      d.fireCd -= dt;
+      if (d.ammo > 0) {
+        d.scanCd -= dt;
+        if (d.scanCd <= 0 && !(d.tgt.type === 'tower' && isEmitter(d.tgt.tower))) { d.scanCd = 1; const t = choose.harm(d, g); if (t) d.tgt = t; }
+        if (d.tgt.type === 'tower' && isEmitter(d.tgt.tower) && d.fireCd <= 0 && d2(d, d.tgt.tower) <= d.def.launchRange * g.U) {
+          fireFang(d, d.tgt.tower, g);
+          if (d.ammo <= 0) retarget(d, g);
+        }
+      }
     }
     // Mules re-plan their sneaky route now and then
     if (d.def.ai === 'bomber' && !d.hovering) {

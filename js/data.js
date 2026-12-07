@@ -240,7 +240,7 @@ DD.TOWERS = {
   staticveil: {
     name: 'Static Veil EW', role: 'Electronic warfare jammer', color: '#c69bff',
     cost: 250, supply: 3, hp: 150, range: 3.5, kind: 'jammer', jam: { slow: 0.3, evMul: 0.5 },
-    good: 'Evasive and fast drones: slows them and halves evasion for every gun nearby', bad: 'Deals no damage on its own',
+    good: 'Evasive and fast drones: slows them and halves evasion for every gun nearby', bad: 'Deals no damage on its own. Vipers hunt it with anti-radiation missiles',
     desc: 'No guns. Drones in range are slowed 30% and lose half their evasion.',
     paths: [
       { name: 'Wideband Jamming', tiers: [
@@ -250,7 +250,7 @@ DD.TOWERS = {
         { name: 'Blackout Dome', cost: 4500, desc: 'Range 6. Small and medium drones crash fast, heavy ones slowed 60%', mods: { setRange: 6, jam: { crash: 0.35, crashSizes: ['small', 'medium'], crashRotorOnly: false, heavySlow: 0.6 } } },
       ] },
       { name: 'Spoofing', tiers: [
-        { name: 'GPS spoofing', cost: 200, desc: 'Every 10s, sends one fixed-wing drone in range off course', mods: { spoof: { cd: 10 } } },
+        { name: 'GPS spoofing', cost: 200, desc: 'Every 10s, sends one fixed-wing drone in range off course. Incoming Fang missiles go first: they lose lock and crash', mods: { spoof: { cd: 10 } } },
         { name: 'Signal triangulation', cost: 300, desc: 'Towers within range get +15% hit chance', mods: { accAura: 0.15 } },
         { name: 'Hijack', cost: 720, desc: 'Every 8s, take over a drone and fly it into another', mods: { hijack: { cd: 8 } } },
         { name: 'Puppet Master', cost: 4800, desc: 'Hijacks a drone every 2s', mods: { hijack: { cd: 2 }, spoof: { cd: 4 } } },
@@ -261,7 +261,7 @@ DD.TOWERS = {
     name: 'Overseer FCR', role: 'Fire-control radar (support)', color: '#7dffd8',
     cost: 200, supply: 2, hp: 130, range: 2.5, kind: 'support',
     aura: { acc: 0.05 },
-    good: 'Making a cluster of combat towers stronger', bad: 'Deals no damage; only helps towers within its short range',
+    good: 'Making a cluster of combat towers stronger', bad: 'Deals no damage; only helps towers within its short range. Vipers hunt it with anti-radiation missiles',
     desc: 'No guns. Combat towers in range get its bonuses. Several Overseers don\'t stack: each tower takes the best one.',
     paths: [
       { name: 'Fire Direction', tiers: [
@@ -320,17 +320,20 @@ DD.DRONES = {
   termite:  { name: 'Termite',  role: 'Sapper (cuts roads)', frame: 'rotor', size: 'small',  speed: 1.4, hp: 60,   evasion: 0.3,  dmg: 15,  bounty: 14,  cost: 12, unlock: 8, ai: 'sapper',  color: '#c8ff5a', max: 3, cutTime: 2 },
   sledge:   { name: 'Sledge',   role: 'Siege hexacopter',    frame: 'rotor', size: 'heavy',  speed: 0.55, hp: 1100, evasion: 0,   dmg: 90,  bounty: 100, cost: 80, unlock: 18, ai: 'siege',   color: '#ff9a3c', bombEvery: 1.5, armor: 7, max: 2 },
   shepherd: { name: 'Shepherd', role: 'Swarm controller (mini-boss)', frame: 'fixed', size: 'heavy', speed: 0.6, hp: 900, evasion: 0, dmg: 150, bounty: 90, cost: 45, unlock: 12, ai: 'carrier', color: '#ff7a59', turn: 0.6, miniBoss: true, launchEvery: 7, launchCount: 2, armor: 4, max: 2 },
+  cicada:   { name: 'Cicada',   role: 'EW escort (jammer)',  frame: 'rotor', size: 'medium', speed: 1.3, hp: 85,   evasion: 0,    dmg: 20,  bounty: 6,   cost: 6,  unlock: 7, ai: 'escort',  color: '#5ad7ff', max: 2, aura: { radius: 2.5, evasion: 0.25 } },
+  viper:    { name: 'Viper',    role: 'Radar hunter (HARM)',  frame: 'fixed', size: 'medium', speed: 1.3, hp: 120,  evasion: 0.1,  dmg: 60,  bounty: 8,   cost: 8,  unlock: 9, ai: 'harm',    color: '#e8ff6b', turn: 1.2, armor: 2, max: 2, missiles: 2, launchRange: 5, launchCd: 2.5 },
+  fang:     { name: 'Fang',     role: 'Anti-radiation missile', frame: 'fixed', size: 'small', speed: 3.2, hp: 14, evasion: 0.35, dmg: 70,  bounty: 2,   cost: 0,  unlock: 99, ai: 'arm',     color: '#fff3a8', turn: 5, munition: true },
   hivemother:{ name: 'Hivemother', role: 'Carrier (boss)',   frame: 'fixed', size: 'heavy',  speed: 0.5, hp: 2500, evasion: 0,    dmg: 300, bounty: 240, cost: 0,  unlock: 99, ai: 'carrier', color: '#ff2e2e', turn: 0.5, boss: true, launchEvery: 6, launchCount: 4, armor: 8 },
 };
 
 // Wave themes skew which drones a wave buys. Weights per drone type.
 DD.THEMES = {
-  Swarm:  { shepherd: 0.6, hornet: 9, kestrel: 1, lance: 1, mimic: 1, watcher: 0.5, mule: 0.5, termite: 0.5 },
-  Strike: { hornet: 1, lance: 7, mimic: 2, kestrel: 1, watcher: 0.5, mule: 1, termite: 0.5 },
-  Hunter: { hornet: 1, kestrel: 7, watcher: 1.5, lance: 1, mule: 1, termite: 1 },
-  Armored: { hornet: 1, lance: 4, mule: 6, kestrel: 1, termite: 1, sledge: 1.5 },
+  Swarm:  { cicada: 1.2, shepherd: 0.6, hornet: 9, kestrel: 1, lance: 1, mimic: 1, watcher: 0.5, mule: 0.5, termite: 0.5 },
+  Strike: { viper: 0.8, cicada: 0.8, hornet: 1, lance: 7, mimic: 2, kestrel: 1, watcher: 0.5, mule: 1, termite: 0.5 },
+  Hunter: { viper: 2, hornet: 1, kestrel: 7, watcher: 1.5, lance: 1, mule: 1, termite: 1 },
+  Armored: { cicada: 1.5, hornet: 1, lance: 4, mule: 6, kestrel: 1, termite: 1, sledge: 1.5 },
   Siege:  { hornet: 3, lance: 1, mule: 3, termite: 3, sledge: 2 },
-  Mixed:  { shepherd: 0.4, hornet: 3, kestrel: 2, lance: 2, mimic: 1, watcher: 1, mule: 1.5, termite: 1, sledge: 0.5 },
+  Mixed:  { cicada: 0.8, viper: 0.6, shepherd: 0.4, hornet: 3, kestrel: 2, lance: 2, mimic: 1, watcher: 1, mule: 1.5, termite: 1, sledge: 0.5 },
 };
 
 // Threat budget per wave. After wave 10 it climbs faster.

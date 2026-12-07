@@ -555,6 +555,12 @@ DD.Game = class {
         sw.escort = groups.splice(i, 1)[0];
       }
     }
+    // Cicadas don't fly alone: each group rides inside the biggest group still without one, so its jamming bubble covers it on the way in
+    for (const cg of groups.filter(g => g.type === 'cicada')) {
+      const host = groups.filter(g => g.type !== 'cicada' && !g.jammer).sort((a, b) => b.n - a.n)[0];
+      if (!host) break;
+      host.jammer = groups.splice(groups.indexOf(cg), 1)[0];
+    }
     // Boss waves: the first one brings a Shepherd (mini-boss), later ones bring Hivemothers (two at wave 20, three at 30...)
     const bossType = bosses === 1 ? 'shepherd' : 'hivemother', bossN = bosses;
     for (let i = 0; i < (bosses ? bossN : 0); i++) {
@@ -636,6 +642,7 @@ DD.Game = class {
     };
     for (let i = 0; i < g.n; i++) place(g.type, i, g.n);
     if (g.escort) for (let i = 0; i < g.escort.n; i++) place(g.escort.type, i + 8, g.escort.n + 8); // escorts sit in the second row, inside the swarm
+    if (g.jammer) for (let i = 0; i < g.jammer.n; i++) place(g.jammer.type, i + 16, g.jammer.n + 16); // Cicadas fly at the back
   }
 
   spawnDrone(type, x, y) {
@@ -868,6 +875,12 @@ DD.Game = class {
       if (j.supplied && DD.M.hypot(d.x - j.x, d.y - j.y) <= j.range) mul = Math.min(mul, j.stats.jam.evMul);
     }
     if (ev > 0 && this.drones.some(o => o.type === 'watcher' && !o.dead && o !== d && DD.M.hypot(o.x - d.x, o.y - d.y) < 5 * this.U)) ev += 0.15;
+    // Cicada jamming cover: every drone near one dodges better, even ones that normally can't. Not bosses, not missiles, not the Cicada itself.
+    if (!d.def.boss && !d.def.munition && d.def.ai !== 'escort') {
+      let add = 0;
+      for (const o of this.drones) if (!o.dead && o.def.aura && DD.M.hypot(o.x - d.x, o.y - d.y) <= o.def.aura.radius * this.U) add = Math.max(add, o.def.aura.evasion);
+      ev += add;
+    }
     return ev * mul;
   }
 
@@ -895,7 +908,7 @@ DD.Game = class {
       const earned = Math.round(bounty * this.mods.bountyMul * this.rm.bountyMul * (this.mods.night ? 2 : 1));
       this.funds += earned;
       this.stats.fundsEarned += earned;
-      this.kills++;
+      if (!d.def.munition) this.kills++; // shooting down a missile pays, but isn't a drone kill
       // Threat: Splitting Swarms
       if (this.rm.split && d.type === 'hornet' && !d.fragment) {
         for (let i = 0; i < 2; i++) {
