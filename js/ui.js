@@ -738,7 +738,7 @@ DD.UI = class {
       const posts = g.towers.some(o => o.stats.kind === 'repair' && !o.wrecked);
       return `<div class="sel-head"><h3>${def.name} (wreck)</h3><span style="color:${def.color}">●</span></div>
         <p class="bad-txt">Destroyed. ${t.rebuild > 0 ? `Engineers are rebuilding it.` : posts ? 'An Engineer crew will rebuild it once a road reaches it and it is next on their list.' : 'Build an Engineer Post to rebuild it, or use the Engineers support.'}</p>
-        <p class="hint">Rebuilt towers keep their upgrades. They come back at 1 HP and get repaired from there.</p>
+        <p class="hint">Rebuilt towers keep their upgrades. They come back at 1 HP and get repaired from there. A wreck still takes up its supply until you clear it.</p>
         <div class="row-btns"><button data-act="clearwreck">Clear wreck · +${Math.round(t.invested * DD.CONFIG.wreckScrap)} scrap</button></div>`;
     }
     let stats;

@@ -134,7 +134,7 @@ DD.Game = class {
     this.log(`Supply Depot: ${info.tier.name} (+${info.tier.perField} supply per Field Depot).`, 'good');
     return null;
   }
-  supplyUsed() { return this.towers.reduce((a, t) => a + (t.noSupply || t.wrecked ? 0 : this.towerSupply(t.type)), 0); }
+  supplyUsed() { return this.towers.reduce((a, t) => a + (t.noSupply ? 0 : this.towerSupply(t.type)), 0); }
   roadCost(t) { return Math.max(1, Math.round(DD.CONFIG.roadCost[t.terrain] * this.rm.roadCostMul)); }
 
   // Prices and numbers after commander and doctrine changes
