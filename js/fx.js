@@ -6,7 +6,7 @@
 
 DD.Fx = {
   KEY: 'nfz-settings',
-  DEFAULTS: { sound: true, volume: 50, combatSounds: true, dmgNumbers: false, killFeed: true, overlay: 'off' },
+  DEFAULTS: { sound: true, volume: 50, combatSounds: true, dmgNumbers: false, killFeed: true, overlay: 'off', reducedFx: false },
   OVERLAYS: { off: 'Overlay', supply: 'Supply', coverage: 'Coverage' },
   set: null,
   floaters: [], feed: [], acc: new WeakMap(),
@@ -17,6 +17,8 @@ DD.Fx = {
     try { s = JSON.parse(localStorage.getItem(this.KEY) || '{}') || {}; } catch (e) { /* storage blocked: defaults */ }
     this.set = Object.assign({}, this.DEFAULTS, s);
     if (!this.OVERLAYS[this.set.overlay]) this.set.overlay = 'off';
+    // First visit on a device that asks for less motion: start with reduced effects
+    if (s.reducedFx === undefined && window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) this.set.reducedFx = true;
   },
   save() { try { localStorage.setItem(this.KEY, JSON.stringify(this.set)); } catch (e) { /* fine */ } },
   change(k, v) {
@@ -26,6 +28,7 @@ DD.Fx = {
     if (k === 'killFeed' && !v) { this.feed = []; this.drawFeed(); }
     if (k === 'dmgNumbers' && !v) this.floaters = this.floaters.filter(f => f.kind !== 'dmg');
     if (k === 'overlay') this.syncLayerBtn();
+    if (k === 'reducedFx' && v && DD.Vfx) DD.Vfx.clear();
   },
   cycleOverlay() {
     const keys = Object.keys(this.OVERLAYS);
@@ -48,6 +51,7 @@ DD.Fx = {
       <h3>On the map</h3>
       ${tog('dmgNumbers', 'Damage numbers', 'Small numbers over drones as they take hits, and the bounty when one goes down')}
       ${tog('killFeed', 'Kill feed', 'Top corner of the map: which tower downed what, and what you lost')}
+      ${tog('reducedFx', 'Reduced effects', 'Fewer particles: no falling debris, missile smoke or idle searchlights. Try it if the game stutters')}
       <div class="set-row"><span><b>Map overlay</b><small>Also the layers button on the map, or press O</small></span></div>
       <div class="set-chips">${radios}</div>
       <p class="muted small">Supply: green hexes are where a new tower would get supply, red roads are cut off from your HQ. Tower coverage: the more of your towers reach a hex, the warmer it gets. Settings are saved on this device.</p>
