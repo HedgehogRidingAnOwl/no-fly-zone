@@ -29,8 +29,9 @@ DD.CONFIG = {
   roadCost: { plains: 3, forest: 6, hills: 9 },
   hillsRangeBonus: 1,
   forestBuildMul: 1.1,       // towers built in forest cost 10% more (clearing the trees)
-  rubbleCount: [4, 7],       // each map scatters this many rubble hexes (min, max): no towers, no roads
-  rubbleBetweenWeight: 8,    // hexes between two civilian sites are this many times likelier to be rubble
+  rubbleCount: [10, 14],       // each map scatters this many rubble hexes (min, max): no towers, no roads
+  rubbleBetweenWeight: 40,   // hexes between two civilian sites are this many times likelier to be rubble
+  rubbleBetweenSlack: 1,     // "between" = going through the hex is at most this many hexes longer than the direct trip
   bulwarkLinkMax: 2, // Bulwark fire-control link: most links one Bulwark can draw a bonus from
   radarRadius: 5, radarRangeBonus: 1, radarAccBonus: 0.10,
   nightAccLoss: 0.2,         // night waves: every tower x0.8 accuracy (bounties x2)

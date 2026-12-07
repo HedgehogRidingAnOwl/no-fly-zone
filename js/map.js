@@ -131,7 +131,7 @@ DD.MapGen = (function () {
       return sites.every(s => seen[idx(s.c, s.r)]);
     };
     // Most of it lands in the ground between civilian sites: a hex is "between" two of them when going
-    // through it is at most 2 hexes longer than the straight trip
+    // through it is at most rubbleBetweenSlack hexes longer than the straight trip
     const civs = sites.filter(s => s.kind === 'civ');
     const weights = {};
     for (const t of land) {
@@ -139,11 +139,11 @@ DD.MapGen = (function () {
       let between = false;
       for (let i = 0; i < civs.length && !between; i++) for (let j = i + 1; j < civs.length; j++) {
         const a = civs[i], b = civs[j];
-        if (DD.Hex.dist(t.c, t.r, a.c, a.r) + DD.Hex.dist(t.c, t.r, b.c, b.r) <= DD.Hex.dist(a.c, a.r, b.c, b.r) + 2) { between = true; break; }
+        if (DD.Hex.dist(t.c, t.r, a.c, a.r) + DD.Hex.dist(t.c, t.r, b.c, b.r) <= DD.Hex.dist(a.c, a.r, b.c, b.r) + DD.CONFIG.rubbleBetweenSlack) { between = true; break; }
       }
       weights[idx(t.c, t.r)] = between ? DD.CONFIG.rubbleBetweenWeight : 1;
     }
-    for (let made = 0, tries = 0; made < want && tries < 60 && Object.keys(weights).length; tries++) {
+    for (let made = 0, tries = 0; made < want && tries < 120 && Object.keys(weights).length; tries++) {
       const k = +rng.weighted(weights);
       delete weights[k];
       const t = tiles[k];
