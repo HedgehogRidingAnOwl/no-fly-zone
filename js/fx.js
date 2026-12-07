@@ -25,7 +25,7 @@ DD.Fx = {
     this.set[k] = v;
     this.save();
     if (k === 'volume' || k === 'sound') this.Audio.applyVolume();
-    if (k === 'killFeed' && !v) { this.feed = []; this.drawFeed(); }
+    if (k === 'killFeed') { this.feed = []; this.feedDirty = true; this.drawFeed(); }
     if (k === 'dmgNumbers' && !v) this.floaters = this.floaters.filter(f => f.kind !== 'dmg');
     if (k === 'overlay') this.syncLayerBtn();
     if (k === 'reducedFx' && v && DD.Vfx) DD.Vfx.clear();
@@ -205,6 +205,7 @@ DD.Fx = {
   drawFeed() {
     const el = document.getElementById('killFeed');
     if (!el) return;
+    el.style.display = this.set.killFeed ? '' : 'none';
     const now = performance.now(), before = this.feed.length;
     this.feed = this.feed.filter(f => now - f.t < (f.loss ? 7000 : 4000));
     if (!this.feedDirty && before === this.feed.length) return;
