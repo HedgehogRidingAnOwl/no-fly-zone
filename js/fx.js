@@ -226,7 +226,7 @@ DD.Fx = {
         if (t.road && !con[i]) { // a road that no longer reaches the HQ
           r.hexPath(ctx, t.pos.x, t.pos.y, S - 2); ctx.fillStyle = 'rgba(255,90,90,0.22)'; ctx.fill();
           ctx.strokeStyle = 'rgba(255,90,90,0.55)'; ctx.lineWidth = 1; ctx.stroke();
-        } else if (!t.road && !t.site && !t.hq && !t.tower && t.terrain !== 'water' && DD.Network.isSupplied(g, con, t.c, t.r)) {
+        } else if (!t.road && !t.site && !t.hq && !t.tower && DD.TERRAIN[t.terrain].build && DD.Network.isSupplied(g, con, t.c, t.r)) {
           r.hexPath(ctx, t.pos.x, t.pos.y, S - 3); ctx.fillStyle = 'rgba(125,255,154,0.10)'; ctx.fill();
           ctx.strokeStyle = 'rgba(125,255,154,0.28)'; ctx.lineWidth = 1; ctx.stroke();
         }
