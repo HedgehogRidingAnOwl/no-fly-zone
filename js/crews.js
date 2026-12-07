@@ -138,7 +138,7 @@ DD.Crews = (function () {
     g.crews = g.crews.filter(c => posts.includes(c.post));
     for (const p of posts) {
       const have = g.crews.filter(c => c.post === p);
-      for (let i = have.length; i < p.stats.repair.crews; i++) g.crews.push({ id: g.nextId++, post: p, x: p.x, y: p.y, state: 'idle', path: [], job: null, think: 0 });
+      for (let i = have.length; i < p.stats.repair.crews + g.rm.extraCrews; i++) g.crews.push({ id: g.nextId++, post: p, x: p.x, y: p.y, state: 'idle', path: [], job: null, think: 0 });
     }
     for (const crew of g.crews) {
       const p = crew.post, R = p.stats.repair;

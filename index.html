@@ -18,8 +18,9 @@
   <div class="brand">No-Fly Zone <span class="ver">v0.2</span></div>
   <div class="stats" id="stats"></div>
   <div class="controls">
+    <button id="shopBtn" class="shop-btn" data-act="shop" title="Requisition (Q)">Requisition</button>
     <button id="launchBtn" class="launch">Launch wave 1</button>
-    <label class="autoplay" title="Off: the game waits for you to hit Launch. Auto-launch: the next wave starts after a 3s countdown. Hands-off: also launches wave 1 and picks a random option on every briefing, so the game runs by itself.">
+    <label class="autoplay" title="Off: the game waits for you to hit Launch. Auto-launch: the next wave starts after a 3s countdown. Auto-launch also picks a random sector if you leave the sector map alone for 20s. Hands-off: launches wave 1 too and picks sectors straight away, so the game runs by itself.">
       <select id="autoMode" aria-label="Wave launching">
         <option value="off">Manual launch</option>
         <option value="auto" selected>Auto-launch</option>
@@ -48,7 +49,7 @@
   </section>
   <aside class="panel" id="panel" data-pane="build">
     <div class="rail-tabs" id="railTabs">
-      <button data-pane="build" class="on">Build</button><button data-pane="supports">Support</button><button data-pane="intel">Intel</button><button data-pane="log">Log</button>
+      <button data-pane="build" class="on">Build</button><button data-pane="supports">Support</button><button data-pane="intel">Intel</button><button data-pane="log">Log</button><button class="rail-shop" id="shopTab" data-act="shop">Shop</button>
     </div>
     <div class="card" data-card="build">
       <h2>Build</h2>

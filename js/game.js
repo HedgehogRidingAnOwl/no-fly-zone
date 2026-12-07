@@ -38,7 +38,7 @@ DD.Game = class {
     this.crews = [];               // Engineer Post repair crews
     this.uniqueTaken = {};
     this.claimedRoads = new Set();
-    this.mods = { bountyMul: 1, bountyWaves: 0, nightNext: false, night: false, weakWaves: 0, towerHpMul: 1, intelWaves: 0, freeWardens: 0 };
+    this.mods = { bountyMul: 1, bountyWaves: 0, nightNext: false, night: false, weakWaves: 0, towerHpMul: 1, intelWaves: 0, freeWardens: 0, freeDepots: 0 };
     this.watcherEscaped = false;
     this.messages = [];
     this.kills = 0;
@@ -51,12 +51,16 @@ DD.Game = class {
       towerHpMul: 1, roadCostMul: 1, incomeAdd: 0, bountyMul: 1, supportCdMul: 1, supportCostMul: 1,
       sellRefund: null, upgradeCostMul: 1, supply: 0,
       jamTowers: 0, split: false, droneHpMul: 1, droneSpeedMul: 1, evasionAdd: 0, budgetMul: 1,
-      structDmgMul: 1, extraTermites: 0, heavyTaken: 1,
+      structDmgMul: 1, extraTermites: 0, heavyTaken: 1, extraCrews: 0,
     };
+    this.charges = {};              // one-shot support call-ins bought in Requisition (airstrike)
+    this.sector = null;             // sector you're fighting in (DD.SECTORS id); null = the opening sector, waves 1-10
+    this.sectors = [];              // every sector you've been through
     this.commander = null; this.doctrines = []; this.threats = []; this.choiceLog = [];
+    this.owned = [];                // Requisition doctrines and mutations bought (once per run each)
+    this.restock();
     this.stats = { towers: {}, civDmgBy: {}, lastFall: null, evacuated: [], fundsEarned: 0 };
     this.pending = [this.commanderOffer()];
-    this.afterChoiceTimer = null;
     this.tick = 0; this.replayLog = []; // see replay.js
 
     DD.Network.apply(this);
@@ -136,7 +140,9 @@ DD.Game = class {
     return null;
   }
   supplyUsed() { return this.towers.reduce((a, t) => a + (t.noSupply ? 0 : this.towerSupply(t.type)), 0); }
-  roadCost(t) { return Math.max(1, Math.round(DD.CONFIG.roadCost[t.terrain] * this.rm.roadCostMul)); }
+  roadCost(t) { return Math.max(1, Math.round(DD.CONFIG.roadCost[t.terrain] * this.rm.roadCostMul * this.sec('roadMul'))); }
+  // A number from the sector you're in (bounty, budget, roadMul, supportMul), 1 outside any sector
+  sec(k) { const s = this.sector && DD.SECTORS.find(x => x.id === this.sector); return s && s[k] !== undefined ? s[k] : 1; }
 
   // Prices and numbers after commander and doctrine changes
   tm(tbl, type) { return (tbl.all ?? 1) * (tbl[type] ?? 1); }
@@ -166,7 +172,7 @@ DD.Game = class {
     if (t.freshPhase !== this.phaseId) { t.freshPhase = this.phaseId; t.freshSpend = 0; }
     t.freshSpend += cost;
   }
-  supportCost(key) { return Math.round(DD.SUPPORTS[key].cost * this.rm.supportCostMul / 5) * 5; }
+  supportCost(key) { return Math.round(DD.SUPPORTS[key].cost * this.rm.supportCostMul * this.sec('supportMul') / 5) * 5; }
   towerMaxHp(t) { return Math.round(t.def.hp * this.mods.towerHpMul * this.rm.towerHpMul); }
   scaleCivHp(mul, heal) {
     for (const s of this.map.sites) {
@@ -175,6 +181,9 @@ DD.Game = class {
       s.hp = heal ? s.maxHp : Math.max(1, Math.min(s.maxHp, Math.round(s.hp * mul)));
     }
   }
+
+  // Free builds: a sector can hand out a free Field Depot
+  isFree(type) { return (type === 'warden' && this.mods.freeWardens > 0) || (type === 'fielddepot' && this.mods.freeDepots > 0); }
 
   // ---------- building ----------
   checkTowerSpot(c, r) {
@@ -192,7 +201,7 @@ DD.Game = class {
     if (spot) return spot;
     if (this.phase === 'over') return 'Run is over';
     const def = DD.TOWERS[type];
-    const free = type === 'warden' && this.mods.freeWardens > 0;
+    const free = this.isFree(type);
     if (this.phase === 'choice') return 'Make your choice first';
     if (!free && this.funds < this.towerCost(type, c, r)) return 'Not enough funds';
     // Towers that use no supply (Field Depots) can always be built, so you can dig out of a supply shortfall
@@ -204,13 +213,13 @@ DD.Game = class {
     const err = this.canBuildTower(type, c, r);
     if (err) return err;
     const def = DD.TOWERS[type];
-    const free = type === 'warden' && this.mods.freeWardens > 0;
+    const free = this.isFree(type);
     const cost = free ? 0 : this.towerCost(type, c, r);
-    if (free) this.mods.freeWardens--; else this.funds -= cost;
+    if (free) this.mods[type === 'warden' ? 'freeWardens' : 'freeDepots']--; else this.funds -= cost;
     const pos = DD.Hex.center(c, r);
     const t = {
       id: this.nextId++, type, def, c, r, x: pos.x, y: pos.y, hp: 1, maxHp: 1,
-      path: null, level: 0, invested: cost, noSupply: free,
+      path: null, level: 0, invested: cost, noSupply: free && type === 'warden',
       cd: 0, secCd: 0, spoofCd: 0, hijackCd: 0, beamTarget: null, beamTime: 0, dead: false, jammedUntil: -1,
     };
     t.hp = t.maxHp = this.towerMaxHp(t);
@@ -524,8 +533,9 @@ DD.Game = class {
   planFor(w) {
     if (this.planCache[w]) return this.planCache[w];
     const rng = DD.RNG(this.seed * 977 + w * 131);
-    let budget = DD.waveBudget(w) * (DD.CONFIG.earlyBudgetMul[w - 1] ?? 1) * this.rm.budgetMul;
-    const theme = w <= 2 ? 'Mixed' : rng.pick(Object.keys(DD.THEMES));
+    let budget = DD.waveBudget(w) * (DD.CONFIG.earlyBudgetMul[w - 1] ?? 1) * this.rm.budgetMul * this.sec('budget');
+    const sector = this.sector && DD.SECTORS.find(x => x.id === this.sector);
+    const theme = w <= 2 ? 'Mixed' : sector ? rng.weighted(sector.themes) : rng.pick(Object.keys(DD.THEMES));
     const weights = {};
     for (const k in DD.THEMES[theme]) if (DD.DRONES[k].unlock <= w) weights[k] = DD.THEMES[theme][k];
     const groups = [], counts = {};
@@ -600,7 +610,7 @@ DD.Game = class {
       groups.forEach(g => { if (!DD.DRONES[g.type].boss) g.n = Math.ceil(g.n * 1.1); });
     }
     this.curHpMul = (w >= C.hpScaleFromWave ? 1 + C.hpScalePerWave * (w - C.hpScaleFromWave + 1) + Math.max(0, w - C.hpScaleLateWave) * C.hpScaleLatePerWave : 1) * (this.mods.weakWaves > 0 ? 0.9 : 1) * this.rm.droneHpMul;
-    this.mods.night = this.mods.nightNext;
+    this.mods.night = this.mods.nightNext || this.nightFor(w);
     this.mods.nightNext = false;
     let at = this.time + 1;
     this.spawnQueue = groups.map(g => {
@@ -625,6 +635,13 @@ DD.Game = class {
     this.buildTimer = null;
     this.refreshAllTowers();
     this.log(`Wave ${w}: ${plan.theme} attack incoming${this.mods.night ? ' (night)' : ''}.`, 'warn');
+  }
+
+  // Sectors make some waves night waves. Fixed by the seed, the wave and the sector, so intel can show it ahead.
+  nightFor(w) {
+    const s = this.sector && DD.SECTORS.find(x => x.id === this.sector);
+    if (!s || w % DD.CONFIG.bossEvery === 0) return false;
+    return DD.RNG(DD.mix(this.seed, 13, w)).chance(s.night);
   }
 
   // The second attack edge: one of the two sides next to the main edge, fixed by the seed.
@@ -683,12 +700,13 @@ DD.Game = class {
     this.phaseId++;
     this.afterChange();
     this.buildTimer = this.nextTimer();
-    if (this.wave % C.choiceEvery === 0) {
-      // Milestone: doctrine card, enemy threat, then an event. Offers depend only on the seed,
+    if (this.wave % C.shopEvery === 0) { this.restock(); this.log('Requisition restocked.', 'info'); }
+    if (this.wave % C.bossEvery === 0) {
+      // Boss down: collect the sector's reward, then pick where to fight next. Offers depend only on the seed,
       // the wave number and earlier picks, never on how the fighting went.
-      this.pending = [this.doctrineOffer(), this.threatOffer(), this.eventOffer()].filter(Boolean);
-      this.choiceRng = DD.RNG(DD.mix(this.seed, 7, this.wave));
-      this.afterChoiceTimer = this.nextTimer();
+      const done = this.sector && DD.SECTORS.find(x => x.id === this.sector);
+      if (done) { done.rewardFx(this); this.log(`${done.name} secured: ${done.reward}.`, 'good'); this.afterChange(); }
+      this.pending = [this.sectorOffer()];
       this.phase = 'choice';
     } else {
       this.phase = 'build';
@@ -705,21 +723,57 @@ DD.Game = class {
     return { kind: 'commander', title: 'Choose your commander', text: 'Each commander brings a perk and a drawback for the whole run.',
       options: picks.map(c => ({ id: c.id, label: `${c.name}, ${c.title}`, perk: c.perk, drawback: c.drawback })) };
   }
-  doctrineOffer() {
-    const pool = DD.DOCTRINES.filter(d => !this.doctrines.includes(d.id));
-    if (!pool.length) return null;
-    return { kind: 'doctrine', title: 'Doctrine card', text: 'High command lets you change how you fight. Pick one card. It lasts the rest of the run.',
-      options: this.offerFrom(pool, 3, 4).map(d => ({ id: d.id, label: d.name, perk: d.perk, drawback: d.drawback })) };
+  // The threat a sector brings: its own, or Armored Airframes if you already face that one and it can't stack
+  sectorThreat(sc) {
+    const t = DD.THREATS.find(x => x.id === sc.threat);
+    return t.stack || !this.threats.includes(t.id) ? t : DD.THREATS.find(x => x.id === 'armor');
   }
-  threatOffer() {
-    const pool = DD.THREATS.filter(t => t.stack || !this.threats.includes(t.id));
-    return { kind: 'threat', title: 'Enemy escalation', text: 'The enemy is adapting. Intelligence says they can only manage one of these in time. Choose which one you face.',
-      options: this.offerFrom(pool, 2, 5).map(t => ({ id: t.id, label: t.name, drawback: t.desc, count: this.threats.filter(x => x === t.id).length })) };
+  sectorOffer() {
+    const pool = DD.SECTORS.filter(x => x.id !== this.sector);
+    const picks = this.offerFrom(pool, 3, 12);
+    return { kind: 'sector', title: 'Choose your next sector', text: `The boss is down. Command is moving you. Pick where you fight waves ${this.wave + 1} to ${this.wave + DD.CONFIG.bossEvery}. Its enemy upgrade stays for the rest of the run.`,
+      options: picks.map(sc => {
+        const t = this.sectorThreat(sc);
+        const mix = Object.entries(sc.themes).sort((a, b) => b[1] - a[1]).map(([k]) => k).slice(0, 2).join(' and ');
+        return { id: sc.id, label: sc.name, tag: sc.tag, mix, night: Math.round(sc.night * 100), perk: sc.perk, reward: sc.reward, threat: t.name, threatDesc: t.desc };
+      }) };
   }
-  eventOffer() {
-    const ev = DD.RNG(DD.mix(this.seed, 8, this.wave)).pick(DD.EVENTS);
-    return { kind: 'event', title: ev.title, text: ev.text, event: ev,
-      options: ['a', 'b'].map(k => ({ id: k, label: ev[k].label, cost: ev[k].cost })) };
+
+  // ---------- Requisition shop ----------
+  // New stock every CONFIG.shopEvery waves: a doctrine, a tower mutation, a service and one wildcard.
+  // Depends only on the seed, the restock number and what you already own.
+  restock() {
+    const C = DD.CONFIG, n = Math.floor(this.wave / C.shopEvery);
+    const rng = DD.RNG(DD.mix(this.seed, 11, n));
+    const avail = DD.SHOP.filter(it => it.kind === 'service' || !this.owned.includes(it.id));
+    const items = [];
+    for (const kind of ['doctrine', 'mutation', 'service', null]) {
+      const pool = avail.filter(it => (!kind || it.kind === kind) && !items.includes(it.id));
+      if (pool.length && items.length < C.shopSlots) items.push(rng.pick(pool).id);
+    }
+    this.shop = { n, items: items.map(id => ({ id, sold: false })) };
+  }
+  shopItem(i) { const s = this.shop.items[i]; return s && DD.SHOP.find(x => x.id === s.id); }
+  buyError(i) {
+    const s = this.shop.items[i], it = this.shopItem(i);
+    if (!it) return 'Nothing there';
+    if (this.phase !== 'build') return 'Only between waves';
+    if (s.sold) return 'Sold out';
+    if (this.funds < it.price) return 'Not enough funds';
+    return null;
+  }
+  buyItem(i) {
+    const err = this.buyError(i);
+    if (err) return err;
+    const it = this.shopItem(i);
+    this.funds -= it.price;
+    this.shop.items[i].sold = true;
+    if (it.kind !== 'service') this.owned.push(it.id);
+    it.fx(this);
+    this.choiceLog.push({ wave: this.wave, kind: 'shop', id: it.id, label: it.name });
+    this.log(`Requisition: ${it.name} (${it.desc}).`, 'good');
+    this.afterChange();
+    return null;
   }
 
   choose(i) {
@@ -731,21 +785,14 @@ DD.Game = class {
       const c = DD.COMMANDERS.find(x => x.id === opt.id);
       this.commander = c.id; c.fx(this);
       this.log(`${c.name} takes command.`, 'good');
-    } else if (ch.kind === 'doctrine') {
-      const d = DD.DOCTRINES.find(x => x.id === opt.id);
-      this.doctrines.push(d.id); d.fx(this);
-      this.log(`Doctrine adopted: ${d.name}.`, 'good');
-    } else if (ch.kind === 'threat') {
-      const t = DD.THREATS.find(x => x.id === opt.id);
+    } else if (ch.kind === 'sector') {
+      const sc = DD.SECTORS.find(x => x.id === opt.id);
+      const t = this.sectorThreat(sc);
+      this.sector = sc.id; this.sectors.push(sc.id);
       this.threats.push(t.id); t.fx(this);
+      if (sc.enter) sc.enter(this);
       this.planCache = {};
-      this.log(`Enemy escalation: ${t.name}.`, 'bad');
-    } else if (ch.kind === 'event') {
-      const o = ch.event[opt.id];
-      if (o.cost && this.funds < o.cost) return 'Not enough funds';
-      if (o.cost) this.funds -= o.cost;
-      this.applyEffect(o.fx);
-      this.log(`${ch.event.title}: ${o.label}`, 'info');
+      this.log(`Moving to ${sc.name} (${sc.tag}). Enemy upgrade: ${t.name}.`, 'warn');
     }
     this.choiceLog.push({ wave: this.wave, kind: ch.kind, id: opt.id, label: opt.label });
     this.pending.shift();
@@ -818,45 +865,6 @@ DD.Game = class {
     this.log(`${DD.SITES[s.type].name} dismantled for ${v} funds.`, 'warn');
     this.afterChange();
     return null;
-  }
-
-  applyEffect(fx) {
-    const m = this.mods;
-    switch (fx) {
-      case 'funds200': this.funds += 200; break;
-      case 'funds150': this.funds += 150; break;
-      case 'funds100': this.funds += 100; break;
-      case 'supply2': this.bonusSupply += 2; break;
-      case 'supply1': this.bonusSupply += 1; break;
-      case 'intel3': m.intelWaves = 3; break;
-      case 'bounty15': m.bountyMul = 1.15; m.bountyWaves = 2; break;
-      case 'night': m.nightNext = true; break;
-      case 'towerHp': m.towerHpMul *= 1.25; break;
-      case 'freeWarden': m.freeWardens++; break;
-      case 'weakDrones': m.weakWaves = 3; break;
-      case 'powerCut': {
-        const s = this.choiceRng.pick(this.map.sites.filter(s => s.kind === 'strat' && !s.destroyed));
-        if (s) { s.offlineWaves = 2; this.log(`${DD.SITES[s.type].name} is offline for 2 waves.`, 'bad'); }
-        break;
-      }
-      case 'freeTier': {
-        const options = this.towers.filter(t => t.level < 3 && !t.wrecked && t.def.paths && t.def.paths.length);
-        if (!options.length) { this.log('No tower could use the ammo. Sold it for 100.', 'info'); this.funds += 100; break; }
-        const t = this.choiceRng.pick(options);
-        const path = t.path !== null ? t.path : this.choiceRng.int(0, 1);
-        const tier = t.def.paths[path].tiers[t.level];
-        t.path = path; t.level++; t.invested += tier.cost;
-        const rec = this.stats.towers[t.id];
-        if (rec) { rec.path = path; rec.level = t.level; }
-        this.refreshAllTowers();
-        t.hp = Math.max(1, Math.round(t.hp * 0.7));
-        this.log(`Black market ammo: your ${t.def.name} got tier ${t.level}, ${tier.name} (${tier.desc}), and lost 30% HP.`, 'good');
-        this.effects.push({ kind: 'ring', x: t.x, y: t.y, r: 30, life: 2, max: 2, color: '#ffd27a' });
-        this.lastFreeTier = t; // the UI selects it so you can see which tower it was
-        break;
-      }
-      default: break;
-    }
   }
 
   // ---------- damage ----------
@@ -935,7 +943,7 @@ DD.Game = class {
       const rec = src && src.id && this.stats.towers[src.id];
       if (rec) rec.kills++;
       const bounty = d.fragment ? 1 : d.def.bounty;
-      const earned = Math.round(bounty * this.mods.bountyMul * this.rm.bountyMul * (this.mods.night ? 2 : 1));
+      const earned = Math.round(bounty * this.mods.bountyMul * this.rm.bountyMul * this.sec('bounty') * (this.mods.night ? 2 : 1));
       this.funds += earned;
       this.stats.fundsEarned += earned;
       if (!d.def.munition) this.kills++; // shooting down a missile pays, but isn't a drone kill
@@ -1005,6 +1013,7 @@ DD.Game = class {
   canUseSupport(key) {
     const s = DD.SUPPORTS[key];
     if (this.phase === 'over' || this.phase === 'choice') return 'Not now';
+    if (s.charges) return this.charges[key] > 0 ? (this.phase === 'wave' ? null : 'Only during a wave') : 'Buy it in Requisition';
     if (this.supportCd[key] > 0) return 'Cooling down';
     if (this.funds < this.supportCost(key)) return 'Not enough funds';
     if (key === 'airpatrol' && !this.activeSite('airfield')) return 'Needs a connected Airfield';
@@ -1039,6 +1048,14 @@ DD.Game = class {
       const horizontal = this.map.edge === 'N' || this.map.edge === 'S';
       const sp = 12 * this.U;
       this.jets.push(horizontal ? { x: -40, y: p.y, vx: sp, vy: 0, hit: new Set() } : { x: p.x, y: -40, vx: 0, vy: sp, hit: new Set() });
+    } else if (key === 'airstrike') {
+      if (!this.inside(c, r)) return 'Pick a spot on the map';
+      const p = DD.Hex.center(c, r), A = DD.CONFIG.airstrike, R = A.radius * this.U;
+      for (const d of this.drones) if (!d.dead && DD.M.hypot(d.x - p.x, d.y - p.y) <= R) this.damageDrone(d, A.dmg, null);
+      this.explode(p.x, p.y, R);
+      this.effects.push({ kind: 'ring', x: p.x, y: p.y, r: R, life: 0.8, max: 0.8, color: '#ffd27a' });
+      this.charges[key]--;
+      return null;
     }
     this.funds -= this.supportCost(key);
     this.supportCd[key] = DD.SUPPORTS[key].cd * this.supportCooldownMul() * this.rm.supportCdMul;

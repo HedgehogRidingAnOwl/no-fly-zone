@@ -40,6 +40,7 @@ DD.App = class {
     const real = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
     this.acc += real * this.speed;
+    if (this.ui.modalKind === 'shop') this.acc = 0; // Requisition holds the game (and the launch countdown) while it's open
     let steps = 0;
     if (DD.Vfx) DD.Vfx.update(this.game, this.speed); // visual effects only: smoke, fires, debris
     while (this.acc >= step && steps < 40) { this.game.update(step); this.acc -= step; steps++; }

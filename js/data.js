@@ -18,7 +18,9 @@ DD.CONFIG = {
   sellRefund: 0.7,
   roadRefundOld: 0.5,        // removing a road built in an earlier phase refunds this share (same phase = full refund)
   autoLaunchDelay: 3,        // seconds before the next wave starts on its own (Auto-launch on). Off: waits for Launch
-  choiceEvery: 5,            // every N waves: pick a doctrine card, an enemy threat, and an event
+  shopEvery: 5,              // the Requisition shop restocks after every N waves
+  shopSlots: 4,
+  airstrike: { dmg: 300, radius: 1.5 }, // Requisition airstrike call-in: damage to every drone within this many hexes
   bossEvery: 10,
   fixedStep: 1 / 60,         // the simulation always advances in steps of this size, so runs replay exactly
   // Tough calls: standing actions between waves
@@ -361,28 +363,8 @@ DD.SUPPORTS = {
   ewburst:   { name: 'EW Burst',   cost: 100, cd: 45, target: 'none', desc: 'Map-wide jamming for 6s: drones slowed 40%, evasion halved' },
   engineers: { name: 'Engineers',  cost: 80,  cd: 30, target: 'site', desc: 'Instantly rebuild a wreck to half HP, repair a site by 50% (brings disabled sites back), or rebuild a cut road' },
   airpatrol: { name: 'Air Patrol', cost: 150, cd: 60, target: 'hex',  desc: 'A fighter sweeps a line through a hex, 200 dmg to fixed-wing drones near it. Needs a connected Airfield' },
+  airstrike: { name: 'Airstrike', cost: 0, cd: 0, target: 'hex', charges: true, desc: '300 damage to every drone within 1.5 hexes of the target. Charges come from Requisition' },
 };
-
-// Events: every few waves you pick one of two options.
-// Each option: label, desc, and the name of an effect handled in game.js.
-DD.EVENTS = [
-  { id: 'aid', title: 'Allied aid shipment', text: 'A partner nation has cleared a shipment for your sector.',
-    a: { label: '+200 funds now', fx: 'funds200' }, b: { label: '+2 supply cap for the rest of the run', fx: 'supply2' } },
-  { id: 'intel', title: 'Intel leak', text: 'Signals intelligence intercepted enemy launch plans.',
-    a: { label: 'Reveal the next 3 waves', fx: 'intel3' }, b: { label: '+15% bounties for 2 waves', fx: 'bounty15' } },
-  { id: 'night', title: 'Night operations', text: 'The next wave is coming in after dark. Optics will struggle.',
-    a: { label: 'Fight it: all towers -20% accuracy next wave, bounties x2', fx: 'night' }, b: { label: 'Pay 100 for thermal gear (no penalty)', fx: 'pay100', cost: 100 } },
-  { id: 'blackmarket', title: 'Black market ammo', text: 'A supplier offers experimental rounds. Some of them work.',
-    a: { label: 'A random tower gets its next tier free but loses 30% HP', fx: 'freeTier' }, b: { label: 'Pass', fx: 'none' } },
-  { id: 'parts', title: 'Spare parts', text: 'A depot of replacement parts was found intact.',
-    a: { label: 'All towers +25% max HP for the rest of the run', fx: 'towerHp' }, b: { label: '+150 funds', fx: 'funds150' } },
-  { id: 'militia', title: 'Volunteer militia', text: 'Locals have formed an air-watch unit.',
-    a: { label: 'A free Warden Team that uses no supply', fx: 'freeWarden' }, b: { label: '+1 supply cap', fx: 'supply1' } },
-  { id: 'sanctions', title: 'Sanctions bite', text: 'Enemy drone production is short on parts.',
-    a: { label: 'Enemy drones -10% HP for 3 waves', fx: 'weakDrones' }, b: { label: '+100 funds', fx: 'funds100' } },
-  { id: 'powercut', title: 'Power cuts', text: 'Grid damage threatens one of your strategic sites.',
-    a: { label: 'Accept it: a random strategic site is offline for 2 waves', fx: 'powerCut' }, b: { label: 'Pay 120 for generators', fx: 'pay120', cost: 120 } },
-];
 
 // ---------- Roguelike layer ----------
 // Commanders, doctrine cards and enemy threats all change the run through g.rm ("run mods").
@@ -411,42 +393,37 @@ DD.EVENTS = [
       fx: (g) => { g.rm.towerHpMul *= 1.5; g.rm.upgradeCostMul *= 1.1; } },
   ];
 
-  // Doctrine cards: pick 1 of 3 every few waves. Each is taken once per run.
-  DD.DOCTRINES = [
-    { id: 'longreach', name: 'Long Reach', perk: 'Skyreach SAMs +2 range', drawback: 'Skyreach SAMs use 1 more supply',
-      fx: (g) => { add(g.rm.rangeAdd, 'skyreach', 2); add(g.rm.supplyAdd, 'skyreach', 1); } },
-    { id: 'militia', name: 'Citizen Militia', perk: 'Wardens 40% cheaper, +25% damage', drawback: 'Civilian sites lose 10% max HP',
-      fx: (g) => { mul(g.rm.costMul, 'warden', 0.6); mul(g.rm.dmgMul, 'warden', 1.25); g.scaleCivHp(0.9); } },
-    { id: 'leadcurtain', name: 'Lead Curtain', perk: 'Hailstorms fire 35% faster', drawback: 'Hailstorms lose 8% accuracy',
-      fx: (g) => { mul(g.rm.rateMul, 'hailstorm', 1.35); add(g.rm.accAdd, 'hailstorm', -0.08); } },
-    { id: 'flak', name: 'Flak Saturation', perk: 'Bulwarks +30% damage and +0.5 range', drawback: 'Bulwarks use 1 more supply',
-      fx: (g) => { mul(g.rm.dmgMul, 'bulwark', 1.3); add(g.rm.rangeAdd, 'bulwark', 0.5); add(g.rm.supplyAdd, 'bulwark', 1); } },
-    { id: 'pointdef', name: 'Point Defense', perk: 'Thornwalls +1 range', drawback: 'Thornwalls cost 20% more',
-      fx: (g) => { add(g.rm.rangeAdd, 'thornwall', 1); mul(g.rm.costMul, 'thornwall', 1.2); } },
-    { id: 'spectrum', name: 'Spectrum Dominance', perk: 'Static Veils +1 range and 20% cheaper', drawback: 'Supports cost 25% more',
-      fx: (g) => { add(g.rm.rangeAdd, 'staticveil', 1); mul(g.rm.costMul, 'staticveil', 0.8); g.rm.supportCostMul *= 1.25; } },
-    { id: 'dispersed', name: 'Dispersed Logistics', perk: '+4 supply cap', drawback: 'All towers cost 10% more',
-      fx: (g) => { g.rm.supply += 4; mul(g.rm.costMul, 'all', 1.1); } },
-    { id: 'warbonds', name: 'War Bonds', perk: '+60 funds every wave', drawback: 'Bounties 30% lower',
-      fx: (g) => { g.rm.incomeAdd += 60; g.rm.bountyMul *= 0.7; } },
-    { id: 'bounty', name: 'Bounty Program', perk: 'Bounties +40%', drawback: '-30 funds every wave',
-      fx: (g) => { g.rm.bountyMul *= 1.4; g.rm.incomeAdd -= 30; } },
-    { id: 'hardened', name: 'Hardened Positions', perk: 'Towers +40% HP', drawback: 'Towers fire 5% slower',
-      fx: (g) => { g.rm.towerHpMul *= 1.4; mul(g.rm.rateMul, 'all', 0.95); } },
-    { id: 'procure', name: 'Rapid Procurement', perk: 'Upgrades 20% cheaper', drawback: 'Selling refunds only 40%',
-      fx: (g) => { g.rm.upgradeCostMul *= 0.8; g.rm.sellRefund = 0.4; } },
-    { id: 'civdef', name: 'Civil Defense', perk: 'Civilian sites +30% max HP and fully repaired', drawback: '-2 supply cap',
-      fx: (g) => { g.scaleCivHp(1.3, true); g.rm.supply -= 2; } },
-    { id: 'airsup', name: 'Air Superiority', perk: 'Support cooldowns 30% shorter', drawback: 'Supports cost 30% more',
-      fx: (g) => { g.rm.supportCdMul *= 0.7; g.rm.supportCostMul *= 1.3; } },
-    { id: 'tempo', name: 'High Tempo', perk: 'All towers fire 10% faster', drawback: 'Towers have 20% less HP',
-      fx: (g) => { mul(g.rm.rateMul, 'all', 1.1); g.rm.towerHpMul *= 0.8; } },
-    { id: 'optics', name: 'Thermal Optics', perk: 'All towers +5% accuracy', drawback: 'Roads cost 50% more',
-      fx: (g) => { add(g.rm.accAdd, 'all', 0.05); g.rm.roadCostMul *= 1.5; } },
+  // Requisition shop (opens between waves, restocks every CONFIG.shopEvery waves). Prices are in funds.
+  // kind: doctrine (broad, once per run), mutation (one tower type, once per run), service (can come back).
+  DD.SHOP = [
+    // Doctrines
+    { id: 'dispersed', kind: 'doctrine', name: 'Dispersed Logistics', price: 400, desc: '+4 supply cap', fx: (g) => { g.rm.supply += 4; } },
+    { id: 'warbonds', kind: 'doctrine', name: 'War Bonds', price: 450, desc: '+60 funds every wave', fx: (g) => { g.rm.incomeAdd += 60; } },
+    { id: 'bounty', kind: 'doctrine', name: 'Bounty Program', price: 400, desc: 'Bounties +30%', fx: (g) => { g.rm.bountyMul *= 1.3; } },
+    { id: 'hardened', kind: 'doctrine', name: 'Hardened Positions', price: 300, desc: 'Towers +40% HP', fx: (g) => { g.rm.towerHpMul *= 1.4; } },
+    { id: 'procure', kind: 'doctrine', name: 'Rapid Procurement', price: 500, desc: 'Upgrades 15% cheaper', fx: (g) => { g.rm.upgradeCostMul *= 0.85; } },
+    { id: 'civdef', kind: 'doctrine', name: 'Civil Defense', price: 350, desc: 'Civilian sites +30% max HP and fully repaired', fx: (g) => { g.scaleCivHp(1.3, true); } },
+    { id: 'airsup', kind: 'doctrine', name: 'Air Superiority', price: 250, desc: 'Support cooldowns 30% shorter', fx: (g) => { g.rm.supportCdMul *= 0.7; } },
+    { id: 'tempo', kind: 'doctrine', name: 'High Tempo', price: 550, desc: 'All towers fire 8% faster', fx: (g) => { mul(g.rm.rateMul, 'all', 1.08); } },
+    { id: 'optics', kind: 'doctrine', name: 'Thermal Optics', price: 450, desc: 'All towers +5% accuracy', fx: (g) => { add(g.rm.accAdd, 'all', 0.05); } },
+    // Tower mutations
+    { id: 'militia', kind: 'mutation', tower: 'warden', name: 'Citizen Militia', price: 250, desc: 'Wardens 40% cheaper and +25% damage', fx: (g) => { mul(g.rm.costMul, 'warden', 0.6); mul(g.rm.dmgMul, 'warden', 1.25); } },
+    { id: 'leadcurtain', kind: 'mutation', tower: 'hailstorm', name: 'Lead Curtain', price: 300, desc: 'Hailstorms fire 30% faster', fx: (g) => { mul(g.rm.rateMul, 'hailstorm', 1.3); } },
+    { id: 'flak', kind: 'mutation', tower: 'bulwark', name: 'Flak Saturation', price: 350, desc: 'Bulwarks +25% damage and +0.5 range', fx: (g) => { mul(g.rm.dmgMul, 'bulwark', 1.25); add(g.rm.rangeAdd, 'bulwark', 0.5); } },
+    { id: 'pointdef', kind: 'mutation', tower: 'thornwall', name: 'Point Defense', price: 300, desc: 'Thornwalls +1 range', fx: (g) => { add(g.rm.rangeAdd, 'thornwall', 1); } },
+    { id: 'longreach', kind: 'mutation', tower: 'skyreach', name: 'Long Reach', price: 350, desc: 'Skyreach SAMs +1 range and +15% damage', fx: (g) => { add(g.rm.rangeAdd, 'skyreach', 1); mul(g.rm.dmgMul, 'skyreach', 1.15); } },
+    { id: 'hangars', kind: 'mutation', tower: 'kitehawk', name: 'Compact Hangars', price: 300, desc: 'Kitehawk Hangars use 1 less supply and cost 15% less', fx: (g) => { add(g.rm.supplyAdd, 'kitehawk', -1); mul(g.rm.costMul, 'kitehawk', 0.85); } },
+    { id: 'tungsten', kind: 'mutation', tower: 'longbow', name: 'Tungsten Slugs', price: 350, desc: 'Longbow Railguns +25% damage', fx: (g) => { mul(g.rm.dmgMul, 'longbow', 1.25); } },
+    { id: 'spectrum', kind: 'mutation', tower: 'staticveil', name: 'Spectrum Dominance', price: 250, desc: 'Static Veils +1 range and 20% cheaper', fx: (g) => { add(g.rm.rangeAdd, 'staticveil', 1); mul(g.rm.costMul, 'staticveil', 0.8); } },
+    // Services: one-offs that can show up again
+    { id: 'airstrike', kind: 'service', name: 'Airstrike package', price: 200, desc: '2 Airstrike call-ins (Support panel): 300 damage to every drone within 1.5 hexes', fx: (g) => { g.charges.airstrike = (g.charges.airstrike || 0) + 2; } },
+    { id: 'crew', kind: 'service', name: 'Extra engineer crew', price: 300, desc: 'Every Engineer Post gets +1 repair crew for the rest of the run', fx: (g) => { g.rm.extraCrews += 1; } },
+    { id: 'supplydrop', kind: 'service', name: 'Supply drop', price: 250, desc: '+3 supply cap for the rest of the run', fx: (g) => { g.bonusSupply += 3; } },
+    { id: 'repairs', kind: 'service', name: 'Civil repair teams', price: 150, desc: 'Every civilian site back to full HP', fx: (g) => { for (const s of g.map.sites) if (s.kind === 'civ' && !s.destroyed) s.hp = s.maxHp; } },
   ];
 
-  // Enemy threats: every few waves you must pick 1 of 2. They stay for the rest of the run.
-  // "stack: true" threats can be offered again once picked.
+  // Enemy threats: each sector brings one, and it stays for the rest of the run.
+  // "stack: true" threats can come again; a sector whose threat you already face brings Armored Airframes instead.
   DD.THREATS = [
     { id: 'jammers', name: 'Signal Jammers', desc: `At the start of each wave, one of your towers is jammed and can't fire for ${DD.CONFIG.jamTime}s`, stack: true,
       fx: (g) => { g.rm.jamTowers += 1; } },
@@ -466,5 +443,28 @@ DD.EVENTS = [
       fx: (g) => { g.rm.extraTermites += 2; } },
     { id: 'heavy', name: 'Reinforced Heavies', desc: 'Heavy drones take 25% less damage',
       fx: (g) => { g.rm.heavyTaken *= 0.75; } },
+  ];
+
+  // Sectors: after every boss wave you move to 1 of 3 sectors for the next 10 waves.
+  // themes: which attack themes its waves draw (weights). night: chance a non-boss wave is at night.
+  // bounty / budget / roadMul / supportMul only last while you're in the sector. threat stays for the run.
+  // enter(g) runs when you arrive, reward(g) when you clear its boss wave.
+  DD.SECTORS = [
+    { id: 'iron', name: 'Iron Belt', tag: 'Heavy armor', themes: { Armored: 5, Siege: 2, Mixed: 1 }, night: 0.1, threat: 'heavy', bounty: 2,
+      perk: 'Double salvage: bounties x2', reward: '+600 funds', rewardFx: (g) => { g.funds += 600; } },
+    { id: 'blackout', name: 'Blackout Coast', tag: 'Night ops', themes: { Hunter: 2, Strike: 2, Mixed: 1 }, night: 0.6, threat: 'stealth',
+      perk: 'Most waves are at night (bounties x2 at night)', reward: 'Thermal sights: all towers +5% accuracy for the rest of the run', rewardFx: (g) => { add(g.rm.accAdd, 'all', 0.05); } },
+    { id: 'hive', name: 'Hive Fields', tag: 'Swarm', themes: { Swarm: 6, Mixed: 1 }, night: 0.15, threat: 'split',
+      perk: 'A free Field Depot on arrival', enter: (g) => { g.mods.freeDepots++; }, reward: '+3 supply cap', rewardFx: (g) => { g.bonusSupply += 3; } },
+    { id: 'alley', name: 'Missile Alley', tag: 'Strike', themes: { Strike: 4, Hunter: 1, Mixed: 1 }, night: 0.15, threat: 'warheads', bounty: 1.25,
+      perk: 'Civilian sites fully repaired on arrival, bounties +25%', enter: (g) => { for (const s of g.map.sites) if (s.kind === 'civ' && !s.destroyed) s.hp = s.maxHp; }, reward: '+500 funds', rewardFx: (g) => { g.funds += 500; } },
+    { id: 'junction', name: 'Rail Junction', tag: 'Siege', themes: { Siege: 4, Armored: 1, Mixed: 1 }, night: 0.15, threat: 'sappers', roadMul: 0.5,
+      perk: 'Roads cost half while you are here', reward: 'Every Engineer Post +1 crew for the rest of the run', rewardFx: (g) => { g.rm.extraCrews += 1; } },
+    { id: 'marsh', name: 'Static Marsh', tag: 'Electronic war', themes: { Mixed: 3, Swarm: 1, Strike: 1 }, night: 0.2, threat: 'jammers', supportMul: 0.5,
+      perk: 'Supports cost half while you are here', reward: '3 Airstrike call-ins', rewardFx: (g) => { g.charges.airstrike = (g.charges.airstrike || 0) + 3; } },
+    { id: 'rear', name: 'Rear Area', tag: 'Quiet', themes: { Mixed: 3, Hunter: 1, Strike: 1, Swarm: 1 }, night: 0.15, threat: 'motors', budget: 0.85, bounty: 0.75,
+      perk: 'Waves 15% smaller, but bounties -25%', reward: '+200 funds', rewardFx: (g) => { g.funds += 200; } },
+    { id: 'factory', name: 'Factory Belt', tag: 'Mass assault', themes: { Mixed: 3, Swarm: 2, Armored: 1 }, night: 0.15, threat: 'mass', bounty: 1.5,
+      perk: 'Bounties +50%', reward: '+900 funds', rewardFx: (g) => { g.funds += 900; } },
   ];
 })();
