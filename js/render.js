@@ -59,68 +59,35 @@ DD.Render = class {
     ctx.scale(this.dpr, this.dpr);
     ctx.fillStyle = '#0b120e';
     ctx.fillRect(0, 0, g.width, g.height);
-    // A separate generator just for looks (never the game's own random streams), seeded so a map always looks the same.
     const rng = DD.RNG(g.seed + 99);
-    const S = DD.Hex.size, TAU = Math.PI * 2;
+    const S = DD.Hex.size;
     for (const t of g.map.tiles) {
       const { x, y } = t.pos;
       this.hexPath(ctx, x, y, S + 0.5);
       ctx.fillStyle = DD.TERRAIN[t.terrain].color;
       ctx.fill();
-      // subtle tile-to-tile variety in brightness, so big fields don't look like wallpaper
-      const v = rng.range(-1, 1);
-      ctx.fillStyle = v > 0 ? `rgba(220,235,190,${(v * 0.035).toFixed(3)})` : `rgba(0,0,0,${(-v * 0.09).toFixed(3)})`;
-      ctx.fill();
-      if (t.terrain === 'hills') { // light from the top left: lit slope, shaded slope
-        const gr = ctx.createLinearGradient(x - S * 0.7, y - S * 0.7, x + S * 0.7, y + S * 0.7);
-        gr.addColorStop(0, 'rgba(255,240,200,0.08)'); gr.addColorStop(0.5, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.2)');
-        ctx.fillStyle = gr; ctx.fill();
-      } else if (t.terrain === 'water') {
-        const gr = ctx.createRadialGradient(x, y, 2, x, y, S);
-        gr.addColorStop(0, 'rgba(0,10,30,0.25)'); gr.addColorStop(1, 'rgba(60,120,170,0.06)');
-        ctx.fillStyle = gr; ctx.fill();
-      }
       ctx.strokeStyle = 'rgba(160,200,170,0.07)';
       ctx.lineWidth = 1;
       ctx.stroke();
-      if (t.terrain === 'forest') { // tree crowns with a shadow and a sunlit edge
-        for (let i = 0; i < 5; i++) {
-          const cx = x + rng.range(-9, 9), cy = y + rng.range(-8, 8), r = rng.range(2.3, 4.3);
-          ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.arc(cx + 1.2, cy + 1.5, r, 0, TAU); ctx.fill();
-          ctx.fillStyle = rng.random() < 0.5 ? '#244a2f' : '#21432b'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.fill();
-          ctx.fillStyle = 'rgba(120,180,110,0.16)'; ctx.beginPath(); ctx.arc(cx - r * 0.3, cy - r * 0.3, r * 0.5, 0, TAU); ctx.fill();
+      if (t.terrain === 'forest') {
+        ctx.fillStyle = '#244a2f';
+        for (let i = 0; i < 4; i++) {
+          ctx.beginPath();
+          ctx.arc(x + rng.range(-9, 9), y + rng.range(-8, 8), rng.range(2.5, 4.5), 0, Math.PI * 2);
+          ctx.fill();
         }
-      } else if (t.terrain === 'hills') { // two humps: sunlit left face, shaded right face
+      } else if (t.terrain === 'hills') {
+        ctx.strokeStyle = '#4a4c37';
+        ctx.lineWidth = 1.5;
         for (let i = 0; i < 2; i++) {
-          const hx = x + rng.range(-7, 7), hy = y + rng.range(-5, 6), w = rng.range(5, 7), h = rng.range(3.5, 5);
-          ctx.fillStyle = '#3c3f2e'; ctx.beginPath(); ctx.moveTo(hx - w, hy + 3); ctx.quadraticCurveTo(hx - w * 0.4, hy - h, hx, hy - h + 0.5); ctx.lineTo(hx + 0.5, hy + 3); ctx.closePath(); ctx.fill();
-          ctx.fillStyle = '#23251b'; ctx.beginPath(); ctx.moveTo(hx + w, hy + 3); ctx.quadraticCurveTo(hx + w * 0.4, hy - h, hx, hy - h + 0.5); ctx.lineTo(hx + 0.5, hy + 3); ctx.closePath(); ctx.fill();
-          ctx.strokeStyle = 'rgba(200,190,140,0.18)'; ctx.lineWidth = 0.8;
-          ctx.beginPath(); ctx.moveTo(hx - w, hy + 3); ctx.quadraticCurveTo(hx - w * 0.4, hy - h, hx, hy - h + 0.5); ctx.stroke();
+          const hx = x + rng.range(-7, 7), hy = y + rng.range(-5, 6);
+          ctx.beginPath(); ctx.moveTo(hx - 6, hy + 3); ctx.lineTo(hx, hy - 3); ctx.lineTo(hx + 6, hy + 3); ctx.stroke();
         }
       } else if (t.terrain === 'water') {
         ctx.strokeStyle = 'rgba(90,150,200,0.18)';
         ctx.lineWidth = 1;
-        for (let i = 0; i < 2; i++) {
-          const wx = x + rng.range(-4, 4), wy = y + rng.range(-6, 6);
-          ctx.beginPath(); ctx.moveTo(wx - 7, wy); ctx.quadraticCurveTo(wx - 3.5, wy - 2.5, wx, wy); ctx.quadraticCurveTo(wx + 3.5, wy + 2.5, wx + 7, wy); ctx.stroke();
-        }
-      } else if (t.terrain === 'plains') {
-        if (rng.random() < 0.35) { // scrub: low dark bushes
-          for (let i = 0; i < 4; i++) {
-            const bx = x + rng.range(-10, 10), by = y + rng.range(-9, 9), r = rng.range(1, 2);
-            ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.arc(bx + 0.6, by + 0.8, r, 0, TAU); ctx.fill();
-            ctx.fillStyle = '#2a3a26'; ctx.beginPath(); ctx.arc(bx, by, r, 0, TAU); ctx.fill();
-          }
-        } else { // grass: a few faint tufts
-          ctx.strokeStyle = 'rgba(150,190,120,0.13)'; ctx.lineWidth = 0.8;
-          ctx.beginPath();
-          for (let i = 0; i < 5; i++) {
-            const gx = x + rng.range(-10, 10), gy = y + rng.range(-9, 9);
-            ctx.moveTo(gx - 1.5, gy - 2); ctx.lineTo(gx, gy); ctx.lineTo(gx + 1.5, gy - 2.2);
-          }
-          ctx.stroke();
-        }
+        const wy = y + rng.range(-5, 5);
+        ctx.beginPath(); ctx.moveTo(x - 8, wy); ctx.quadraticCurveTo(x - 4, wy - 3, x, wy); ctx.quadraticCurveTo(x + 4, wy + 3, x + 8, wy); ctx.stroke();
       }
     }
     // Attack edge warning band
