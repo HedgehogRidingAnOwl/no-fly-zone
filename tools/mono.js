@@ -19,7 +19,7 @@ function run(seed) {
     let found = null;
     while (q.length) { const [c, r] = q.shift(); if (c === target.c && r === target.r) { found = [c, r]; break; }
       for (const [nc, nr] of DD.Hex.neighbors(c, r)) { if (!g.inside(nc, nr) || prev.has(key(nc, nr))) continue; const t = g.tile(nc, nr);
-        if (t.terrain === 'water' || t.tower) continue; if ((t.site || t.hq) && !(nc === target.c && nr === target.r)) continue; prev.set(key(nc, nr), [c, r]); q.push([nc, nr]); } }
+        if (!DD.CONFIG.roadCost[t.terrain] || t.tower) continue; if ((t.site || t.hq) && !(nc === target.c && nr === target.r)) continue; prev.set(key(nc, nr), [c, r]); q.push([nc, nr]); } }
     if (!found) return; let cur = prev.get(key(found[0], found[1]));
     while (cur && !(cur[0] === start.c && cur[1] === start.r)) { g.buildRoad(cur[0], cur[1]); cur = prev.get(key(cur[0], cur[1])); }
   }

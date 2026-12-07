@@ -112,6 +112,32 @@ DD.MapGen = (function () {
       if (!ok) return null;
     }
 
+    // Rubble: a handful of hexes where nothing can be built. Kept away from sites and the HQ,
+    // and never allowed to cut a site off from the HQ.
+    const [rMin, rMax] = DD.CONFIG.rubbleCount;
+    const want = rng.int(rMin, rMax);
+    const reachesAll = () => {
+      const seen = new Uint8Array(tiles.length), stack = [[hqTile.c, hqTile.r]];
+      seen[idx(hqTile.c, hqTile.r)] = 1;
+      while (stack.length) {
+        const [c, r] = stack.pop();
+        for (const [nc, nr] of DD.Hex.neighbors(c, r)) {
+          if (!inside(nc, nr)) continue;
+          const k = idx(nc, nr);
+          if (seen[k] || tiles[k].terrain === 'water' || tiles[k].terrain === 'rubble') continue;
+          seen[k] = 1; stack.push([nc, nr]);
+        }
+      }
+      return sites.every(s => seen[idx(s.c, s.r)]);
+    };
+    for (let made = 0, tries = 0; made < want && tries < 60; tries++) {
+      const t = rng.pick(land);
+      if (t.terrain === 'rubble' || t.hq || t.site || !farFrom(t, 2)) continue;
+      const was = t.terrain;
+      t.terrain = 'rubble';
+      if (reachesAll()) made++; else t.terrain = was;
+    }
+
     return { seed, cols, rows, tiles, edge, hq: { c: hqTile.c, r: hqTile.r }, sites };
   }
 

@@ -141,8 +141,10 @@ DD.Game = class {
   // Prices and numbers after commander and doctrine changes
   tm(tbl, type) { return (tbl.all ?? 1) * (tbl[type] ?? 1); }
   ta(tbl, type) { return (tbl.all ?? 0) + (tbl[type] ?? 0); }
-  towerCost(type) {
+  towerCost(type, c, r) { // pass c, r for the cost on that hex (forest costs more)
     let base = DD.TOWERS[type].cost;
+    const tile = c !== undefined && this.tile(c, r);
+    if (tile && tile.terrain === 'forest') base *= DD.CONFIG.forestBuildMul;
     if (DD.TOWERS[type].kind === 'depot') { // cheap for the first few, then each one 1.5x the last
       const F = DD.CONFIG.fieldDepot, n = this.towers.filter(t => t.type === type).length;
       base += F.costStep * Math.min(n, F.cheap - 1);
@@ -178,7 +180,7 @@ DD.Game = class {
   checkTowerSpot(c, r) {
     const t = this.tile(c, r);
     if (!t) return 'Off the map';
-    if (!DD.TERRAIN[t.terrain].build) return "Can't build on water";
+    if (!DD.TERRAIN[t.terrain].build) return `Can't build on ${DD.TERRAIN[t.terrain].name.toLowerCase()}`;
     if (t.hq || t.site) return 'Occupied by a site';
     if (t.road) return 'There is a road here';
     if (t.tower) return 'Already a tower here';
@@ -192,7 +194,7 @@ DD.Game = class {
     const def = DD.TOWERS[type];
     const free = type === 'warden' && this.mods.freeWardens > 0;
     if (this.phase === 'choice') return 'Make your choice first';
-    if (!free && this.funds < this.towerCost(type)) return 'Not enough funds';
+    if (!free && this.funds < this.towerCost(type, c, r)) return 'Not enough funds';
     // Towers that use no supply (Field Depots) can always be built, so you can dig out of a supply shortfall
     if (!free && this.towerSupply(type) > 0 && this.supplyUsed() + this.towerSupply(type) > this.supplyCap()) return 'Not enough supply';
     return null;
@@ -203,7 +205,7 @@ DD.Game = class {
     if (err) return err;
     const def = DD.TOWERS[type];
     const free = type === 'warden' && this.mods.freeWardens > 0;
-    const cost = free ? 0 : this.towerCost(type);
+    const cost = free ? 0 : this.towerCost(type, c, r);
     if (free) this.mods.freeWardens--; else this.funds -= cost;
     const pos = DD.Hex.center(c, r);
     const t = {
@@ -223,7 +225,7 @@ DD.Game = class {
   canBuildRoad(c, r) {
     const t = this.tile(c, r);
     if (!t) return 'Off the map';
-    if (t.terrain === 'water') return "Can't build roads on water";
+    if (!DD.CONFIG.roadCost[t.terrain]) return `Can't build roads on ${DD.TERRAIN[t.terrain].name.toLowerCase()}`;
     if (t.hq || t.site || t.tower || t.road) return 'Occupied';
     if (this.phase === 'choice') return 'Make your choice first';
     if (this.funds < this.roadCost(t)) return 'Not enough funds';

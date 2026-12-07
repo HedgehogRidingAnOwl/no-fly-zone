@@ -469,10 +469,13 @@ DD.UI = class {
     s.hoverTower = tile.tower;
     const tool = s.tool;
     if (!tool) return;
-    if (tool.startsWith('tower:')) s.hoverError = g.canBuildTower(tool.slice(6), h.c, h.r);
+    if (tool.startsWith('tower:')) {
+      s.hoverError = g.canBuildTower(tool.slice(6), h.c, h.r);
+      if (tile.terrain === 'forest' && DD.TERRAIN.forest.build && !tile.tower && !tile.road && !tile.site && !tile.hq) s.hoverInfo = `${g.towerCost(tool.slice(6), h.c, h.r)} funds (forest +${Math.round((DD.CONFIG.forestBuildMul - 1) * 100)}%)`;
+    }
     else if (tool === 'road') {
       s.hoverError = tile.road ? 'Road' : g.canBuildRoad(h.c, h.r);
-      if (!tile.road && tile.terrain !== 'water') s.hoverInfo = `${g.roadCost(tile)} funds`;
+      if (!tile.road && DD.CONFIG.roadCost[tile.terrain]) s.hoverInfo = `${g.roadCost(tile)} funds`;
     } else if (tool === 'bulldoze') { s.hoverError = tile.road ? null : 'No road'; if (tile.road) s.hoverInfo = `refund ${g.roadRefund(tile)}`; }
   }
 
@@ -511,7 +514,7 @@ DD.UI = class {
     this.toast(`${t.def.name} got a free upgrade: ${t.def.paths[t.path].tiers[t.level - 1].name}`);
   }
 
-  // Hands-off mode: picks a random option on each briefing and launches wave 1, after a short pause so you can see it.
+  // Hands-off mode: picks a random option on each briefing straight away, and launches wave 1 after a short pause.
   // Everything goes through the normal game actions, so replays and the leaderboard work the same.
   handsOff() {
     const g = this.g;
@@ -520,7 +523,7 @@ DD.UI = class {
     const key = want ? `${g.phase}:${g.wave}:${g.pending.length}` : null;
     if (!want) { this.handsOffAt = null; return; }
     const now = performance.now();
-    if (this.handsOffKey !== key || this.handsOffAt == null) { this.handsOffKey = key; this.handsOffAt = now + (g.phase === 'choice' ? 1500 : DD.CONFIG.autoLaunchDelay * 1000); return; }
+    if (this.handsOffKey !== key || this.handsOffAt == null) { this.handsOffKey = key; this.handsOffAt = now + (g.phase === 'choice' ? 0 : DD.CONFIG.autoLaunchDelay * 1000); return; } // briefings: picked on the next frame
     if (now < this.handsOffAt) return;
     this.handsOffAt = null;
     if (g.phase === 'build') { g.startWave(); this.refresh(true); return; }
@@ -605,7 +608,7 @@ DD.UI = class {
         <p class="inote">Termites hunt for the road hex that cuts off the most. Loops make you harder to cut.</p>`;
     }
     const supplied = DD.Network.isSupplied(g, g.connected, t.c, t.r);
-    const effect = { plains: 'Open ground. Nothing special.', forest: 'Woodland. Fine for towers and roads, roads cost a bit more.', hills: `High ground. Towers here get +${C.hillsRangeBonus} range. Roads cost the most.`, water: "Lakes and rivers. You can't build here, but drones fly straight over." }[t.terrain];
+    const effect = { plains: 'Open ground. Nothing special.', forest: `Woodland. Towers cost ${Math.round((C.forestBuildMul - 1) * 100)}% more to build here, and roads cost a bit more.`, hills: `High ground. Towers here get +${C.hillsRangeBonus} range. Roads cost the most.`, water: "Lakes and rivers. You can't build here, but drones fly straight over.", rubble: "Wreckage from earlier fighting. Nothing can be built here, not even roads. Drones fly straight over." }[t.terrain];
     return `<h4>${terrain.name}</h4><div class="ikind">Empty hex${edge ? ' · <span class="bad-txt">on the attack edge</span>' : ''}</div><p>${effect}</p>
       ${terrain.build ? row('Road cost', `${g.roadCost(t)} funds`) + row('Tower here', supplied ? '<span style="color:var(--accent)">Would be supplied</span>' : '<span class="warn-txt">Needs a road next to it</span>') : ''}`;
   }
@@ -969,7 +972,7 @@ DD.UI = class {
   manual_supply() {
     const C = DD.CONFIG;
     const sites = Object.values(DD.SITES).map(s => `<tr><td><b>${s.name}</b></td><td>${s.kind === 'civ' ? 'Civilian' : 'Strategic'}</td><td>${s.hp}</td><td>${s.desc || (s.fundsPerWave ? `+${s.fundsPerWave} funds per wave while standing` : 'Must be protected')}</td></tr>`).join('');
-    const terrain = Object.entries(DD.TERRAIN).map(([k, t]) => `<tr><td><b>${t.name}</b></td><td>${t.build ? 'Yes' : 'No'}</td><td>${C.roadCost[k] ? C.roadCost[k] + ' funds' : 'No roads'}</td><td>${k === 'hills' ? `+${C.hillsRangeBonus} tower range` : k === 'water' ? 'Drones fly over it' : '—'}</td></tr>`).join('');
+    const terrain = Object.entries(DD.TERRAIN).map(([k, t]) => `<tr><td><b>${t.name}</b></td><td>${t.build ? 'Yes' : 'No'}</td><td>${C.roadCost[k] ? C.roadCost[k] + ' funds' : 'No roads'}</td><td>${k === 'hills' ? `+${C.hillsRangeBonus} tower range` : k === 'water' || k === 'rubble' ? 'Drones fly over it' : k === 'forest' ? `Towers cost +${Math.round((C.forestBuildMul - 1) * 100)}%` : '—'}</td></tr>`).join('');
     return `<p class="lead">You have two resources. <b>Funds</b> pay for roads, towers and upgrades. <b>Supply</b> is a cap on how many towers you can run at once: every tower uses some, upgrades don't.</p>
       <h3>Roads carry supply</h3>
       <ul>
