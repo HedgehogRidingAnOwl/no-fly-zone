@@ -27,6 +27,7 @@ DD.Game = class {
     this.buildTimer = null;        // null = no clock (first build phase)
     this.autoPlay = true;          // on: next wave starts after a short countdown. off: waits for Launch
     this.towers = []; this.drones = []; this.projectiles = []; this.effects = []; this.clouds = []; this.jets = [];
+    this.kites = [];               // Kitehawk interceptor drones in the air
     this.spawnQueue = [];
     this.time = 0;
     this.nextId = 1;
@@ -391,7 +392,7 @@ DD.Game = class {
       const rr = this.ta(rm.rangeAdd, t.type), ra = this.ta(rm.accAdd, t.type), rd = this.tm(rm.dmgMul, t.type), rt = this.tm(rm.rateMul, t.type);
       const runBits = [rr && `${rr > 0 ? '+' : ''}${rr} range`, ra && `${ra > 0 ? '+' : ''}${pct(ra)} accuracy`, rd !== 1 && `x${Math.round(rd * 100) / 100} damage`, rt !== 1 && `x${Math.round(rt * 100) / 100} fire rate`].filter(Boolean);
       if (runBits.length) buffs.push(['Run picks: ' + runBits.join(', '), rr >= 0 && ra >= 0 && rd >= 1 && rt >= 1]);
-      if (this.tile(t.c, t.r).terrain === 'hills') { range += C.hillsRangeBonus; buffs.push([`Hills: +${C.hillsRangeBonus} range`, true]); }
+      if (this.tile(t.c, t.r).terrain === 'hills' && s.kind !== 'hangar') { range += C.hillsRangeBonus; buffs.push([`Hills: +${C.hillsRangeBonus} range`, true]); }
       if (radars.some(rs => DD.Hex.dist(rs.c, rs.r, t.c, t.r) <= C.radarRadius)) { range += C.radarRangeBonus; acc += C.radarAccBonus; buffs.push([`Radar Station: +${C.radarRangeBonus} range, +${pct(C.radarAccBonus)} accuracy`, true]); }
       if (t.type === 'bulwark' && batteryHq) { range += 1; dmgBonus *= 1.3; buffs.push(['Gun Battery HQ: +1 range, +30% damage', true]); }
       if (powerOut) { acc -= C.powerLossAcc; buffs.push([`Power Plant lost: -${pct(C.powerLossAcc)} accuracy`, false]); }
@@ -437,6 +438,7 @@ DD.Game = class {
       if (fcr.length) t.buffs.push(['Overseer FCR: ' + fcr.join(', '), true]);
     }
     // Night waves: every tower loses a share of its final accuracy (after all bonuses)
+    for (const t of this.towers) if (t.stats.kind === 'hangar') t.range = 0; // kites fly anywhere: no range circle
     if (this.mods.night) for (const t of this.towers) { t.acc *= 1 - C.nightAccLoss; t.buffs.push([`Night: -${pct(C.nightAccLoss)} accuracy`, false]); }
     // Engineer workshops repairing nearby towers
     for (const w of this.towers) {
@@ -450,11 +452,12 @@ DD.Game = class {
   // Range (in hexes) a new tower of this type would get on this tile, with what's adding to it. Used by the placement preview.
   previewRange(type, c, r) {
     const C = DD.CONFIG, def = DD.TOWERS[type], notes = [];
+    if (def.kind === 'hangar') return { range: 0, base: 0, notes };
     let range = def.range + this.ta(this.rm.rangeAdd, type);
     if (this.tile(c, r).terrain === 'hills') { range += C.hillsRangeBonus; notes.push('hills'); }
     if (this.map.sites.some(s => s.type === 'radar' && this.stratActive(s) && DD.Hex.dist(s.c, s.r, c, r) <= C.radarRadius)) { range += C.radarRangeBonus; notes.push('radar'); }
     if (type === 'bulwark' && this.towers.some(t => t.type === 'bulwark' && t.path === 1 && t.level === 4)) { range += 1; notes.push('battery HQ'); }
-    if (['gun', 'flak', 'missile'].includes(def.kind)) {
+    if (['gun', 'flak', 'missile', 'rail'].includes(def.kind)) {
       const p = DD.Hex.center(c, r);
       let fcr = 0;
       for (const o of this.towers) if (o.stats && o.stats.kind === 'support' && o.supplied && !o.wrecked && Math.hypot(p.x - o.x, p.y - o.y) <= o.range) fcr = Math.max(fcr, (o.stats.aura && o.stats.aura.range) || 0);
@@ -468,7 +471,7 @@ DD.Game = class {
     const tiles = this.map.tiles;
     this.threat = new Float32Array(tiles.length);
     for (const t of this.towers) {
-      if (!['gun', 'flak', 'missile'].includes(t.stats.kind) || t.wrecked) continue;
+      if (!['gun', 'flak', 'missile', 'rail'].includes(t.stats.kind) || t.wrecked) continue;
       for (let k = 0; k < tiles.length; k++) {
         const p = tiles[k].pos;
         if (Math.hypot(p.x - t.x, p.y - t.y) <= t.range) this.threat[k] += 3;
@@ -603,6 +606,8 @@ DD.Game = class {
         this.log(`${t.def.name} is jammed for ${C.jamTime}s.`, 'bad');
       }
     }
+    for (const t of this.towers) { t.sortiesUsed = 0; t.launchCd = 0; } // Kitehawk hangars rearm
+    this.kites = [];
     this.phase = 'wave';
     this.buildTimer = null;
     this.refreshAllTowers();
@@ -657,6 +662,7 @@ DD.Game = class {
     if (this.mods.weakWaves > 0) this.mods.weakWaves--;
     if (this.mods.intelWaves > 0) this.mods.intelWaves--;
     this.mods.night = false;
+    this.kites = []; // kites still in the air land at once
     this.claimedRoads.clear();
     this.log(`Wave ${this.wave} cleared. +${income} funds.`, 'good');
     this.phaseId++;
@@ -1037,13 +1043,15 @@ DD.Game = class {
     // Towers and projectiles
     for (const t of this.towers) DD.Towers.updateTower(t, dt, this);
     if (this.phase === 'wave') DD.Crews.update(this, dt); // engineers only work while a wave is on
+    for (const k of this.kites) DD.Towers.updateKite(k, dt, this);
+    this.kites = this.kites.filter(k => !k.dead);
     for (const p of this.projectiles) DD.Towers.updateProjectile(p, dt, this);
     this.projectiles = this.projectiles.filter(p => !p.dead);
 
     // Flak clouds
     for (const c of this.clouds) {
       c.life -= dt;
-      for (const d of this.drones) if (!d.dead && Math.hypot(d.x - c.x, d.y - c.y) <= c.r) this.damageDrone(d, c.dps * dt, c.from, false);
+      for (const d of this.drones) if (!d.dead && (c.line ? DD.Towers.segDist(d, c) : Math.hypot(d.x - c.x, d.y - c.y)) <= c.r) this.damageDrone(d, c.dps * dt, c.from, false);
     }
     this.clouds = this.clouds.filter(c => c.life > 0);
 

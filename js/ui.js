@@ -1,4 +1,7 @@
 // ui.js
+// Build hotkeys, in DD.TOWERS order, and the tower kinds that take a targeting mode
+const TOWER_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '='];
+const TARGETED_KINDS = ['gun', 'flak', 'missile', 'rail', 'hangar'];
 // Panels, buttons, mouse and keyboard input. Talks to the game only through its methods.
 
 DD.UI = class {
@@ -112,15 +115,15 @@ DD.UI = class {
 
     document.addEventListener('keydown', (ev) => {
       if (ev.target.tagName === 'INPUT') return;
-      const keys = Object.keys(DD.TOWERS);
-      if (ev.key >= '1' && ev.key <= String(keys.length)) this.setTool('tower:' + keys[+ev.key - 1]);
+      const keys = Object.keys(DD.TOWERS), ki = TOWER_KEYS.indexOf(ev.key);
+      if (ki >= 0 && ki < keys.length) this.setTool('tower:' + keys[ki]);
       else if (ev.key === 'r' || ev.key === 'R') this.setTool('road');
       else if (ev.key === 'x' || ev.key === 'X') this.setTool('bulldoze');
       else if (ev.key === 'Escape') { this.setTool(null); this.select(null); this.inspect(null); }
       else if (ev.key === ' ') { ev.preventDefault(); this.launch(); }
       else if (ev.key === 'p' || ev.key === 'P') this.app.setSpeed(this.app.speed === 0 ? 1 : 0);
       else if ((ev.key === 'o' || ev.key === 'O') && DD.Fx) DD.Fx.cycleOverlay();
-      else if ((ev.key === 't' || ev.key === 'T') && this.state.selected && ['gun', 'flak', 'missile'].includes(this.state.selected.stats.kind)) {
+      else if ((ev.key === 't' || ev.key === 'T') && this.state.selected && TARGETED_KINDS.includes(this.state.selected.stats.kind)) {
         const keys = Object.keys(DD.PRIORITIES), t = this.state.selected;
         this.g.setPriority(t, keys[(keys.indexOf(t.priority || 'auto') + 1) % keys.length]);
         this.toast('Targeting: ' + DD.PRIORITIES[t.priority].name);
@@ -659,7 +662,7 @@ DD.UI = class {
       const free = k === 'warden' && g.mods.freeWardens > 0;
       const cost = g.towerCost(k), sup = g.towerSupply(k);
       const poor = !free && g.funds < cost;
-      return split + `<button class="tool ${tool === 'tower:' + k ? 'on' : ''} ${poor ? 'poor' : ''}" data-act="tool" data-arg="tower:${k}" title="${d.role}. ${d.desc}${d.good ? `\nGood vs: ${d.good}\nWeak vs: ${d.bad}` : ''} (key ${i + 1})">
+      return split + `<button class="tool ${tool === 'tower:' + k ? 'on' : ''} ${poor ? 'poor' : ''}" data-act="tool" data-arg="tower:${k}" title="${d.role}. ${d.desc}${d.good ? `\nGood vs: ${d.good}\nWeak vs: ${d.bad}` : ''} (key ${TOWER_KEYS[i]})">
         <span class="dot" style="background:${d.color}"></span><span class="nm">${d.name}</span>
         <span class="meta ${(cost !== d.cost && d.kind !== 'depot') || sup !== d.supply ? 'mod' : ''}">${free ? 'FREE' : cost} · ${d.kind === 'depot' ? `+${DD.CONFIG.fieldDepot.supply} supply` : sup + ' supply'}</span></button>`;
     }).join('');
@@ -758,6 +761,14 @@ DD.UI = class {
       stats = `<div><span>Aura range</span><b>${fmt(t.range / g.U)}</b></div><div><span>Towers in range</span><b>${served}</b></div>${hpRow}<div style="grid-column:1/-1"><span>Gives</span><b>${bits}</b></div>`;
     } else if (s.kind === 'jammer') {
       stats = `<div><span>Range</span><b>${fmt(t.range / g.U)}</b></div><div><span>Slow</span><b>${Math.round(s.jam.slow * 100)}%</b></div><div><span>Evasion</span><b>-${Math.round((1 - s.jam.evMul) * 100)}%</b></div>`;
+    } else if (s.kind === 'hangar') {
+      const H = s.hangar, up = g.kites.filter(k => k.from === t && !k.dead).length, left = Math.max(0, H.sorties - (t.sortiesUsed || 0));
+      stats = `<div><span>Sorties left</span><b>${H.sorties >= 999 ? 'unlimited' : g.phase === 'wave' ? `${left}/${H.sorties}` : `${H.sorties} per wave`}</b></div><div><span>Kites up</span><b>${up}/${H.maxAir}</b></div>
+        <div><span>Damage</span><b>${fmt(s.dmg * t.dmgBonus)}</b></div><div><span>Shots/s</span><b>${fmt(s.rate)}</b></div><div><span>Fuel</span><b>${H.endurance}s</b></div>
+        <div><span>Accuracy</span><b>${Math.round(t.acc * 100)}%</b></div><div><span>Tracking</span><b>${Math.round(s.tracking * 100)}%</b></div>${H.dive ? `<div><span>Dive</span><b>${fmt(H.dive * t.dmgBonus)}</b></div>` : ''}${hpRow}`;
+    } else if (s.kind === 'rail') {
+      stats = `<div><span>Range</span><b>${fmt(t.range / g.U)}${s.rail.full ? ' (slug to map edge)' : ''}</b></div><div><span>Damage</span><b>${fmt(s.dmg * t.dmgBonus)}</b></div><div><span>Charge</span><b>${fmt(s.charge)}s + ${fmt(1 / s.rate)}s reload</b></div>
+        <div><span>Pierce</span><b>${s.rail.loss ? `-${Math.round(s.rail.loss * 100)}% per drone` : 'no loss'}</b></div><div><span>Accuracy</span><b>${Math.round(t.acc * 100)}%</b></div><div><span>Tracking</span><b>${Math.round(s.tracking * 100)}%</b></div>${hpRow}`;
     } else if (s.laser) {
       stats = `<div><span>Range</span><b>${fmt(t.range / g.U)}</b></div><div><span>Beam dps</span><b>${s.laser.dps}-${s.laser.max}</b></div><div><span>Hit</span><b>always</b></div>`;
     } else {
@@ -785,7 +796,7 @@ DD.UI = class {
       ${t.jammedUntil > g.time ? `<p class="bad-txt">Jammed for ${Math.ceil(t.jammedUntil - g.time)}s more.</p>` : ''}
       <div class="kv">${stats}</div>
       ${s.kind === 'repair' ? `<div class="prio"><span>Crews fix</span>${Object.entries(DD.REPAIR.priorities).map(([k, p]) => `<button class="${(t.repairPriority || 'nearest') === k ? 'on' : ''}" data-act="rprio" data-arg="${k}" title="${p.desc}">${p.name}</button>`).join('')}</div>` : ''}
-      ${!['gun', 'flak', 'missile'].includes(s.kind) && !s.hijack && !s.spoof ? '' : `<div class="prio"><span>Target</span>${Object.entries(DD.PRIORITIES).map(([k, p]) => `<button class="${(t.priority || 'auto') === k ? 'on' : ''}" data-act="priority" data-arg="${k}" title="${p.desc}">${p.name}</button>`).join('')}</div>`}
+      ${!TARGETED_KINDS.includes(s.kind) && !s.hijack && !s.spoof ? '' : `<div class="prio"><span>Target</span>${Object.entries(DD.PRIORITIES).map(([k, p]) => `<button class="${(t.priority || 'auto') === k ? 'on' : ''}" data-act="priority" data-arg="${k}" title="${p.desc}">${p.name}</button>`).join('')}</div>`}
       <div class="row-btns"><button data-act="sell">Sell for ${g.sellValue(t)}${g.freshSpend(t) >= t.invested ? ' (full refund)' : ''}</button></div>
       ${t.aura && (t.aura.acc || t.aura.rate > 1 || t.aura.dmg > 1 || t.aura.range || t.aura.crit) ? `<p class="hint" style="color:#7dffd8">Boosted by an Overseer FCR.</p>` : ''}
       ${paths ? `<div class="paths">${paths}</div>` : ''}`;
@@ -988,11 +999,13 @@ DD.UI = class {
       const stats = t.kind === 'depot' ? `+${DD.CONFIG.fieldDepot.supply} supply while connected · HP ${t.hp} · uses no supply`
         : t.kind === 'repair' ? `${t.repair.crews} crew · repairs ${t.repair.rate} HP/s · rebuilds a wreck in ${t.repair.rebuild}s · drives ${t.repair.speed} hex/s`
         : t.kind === 'support' ? `Aura range ${t.range} · towers in range +${pct(t.aura.acc)} accuracy · upgrades add fire rate, damage and range, or crits`
+        : t.kind === 'hangar' ? `No range limit · ${t.hangar.sorties} sorties per wave, ${t.hangar.maxAir} kites up at once · each kite flies ${t.hangar.endurance}s · ${t.dmg} dmg x${t.rate}/s · accuracy ${pct(t.acc)} · tracking ${pct(t.tracking)}`
+        : t.kind === 'rail' ? `Range ${t.range} (min ${t.minRange}) · ${t.dmg} dmg piercing (-${pct(t.rail.loss)} per drone) · charges ${t.charge}s, reloads ${Math.round(10 / t.rate) / 10}s · x${t.vsHeavy} vs heavy, x${t.vsSmall} vs small · accuracy ${pct(t.acc)} · tracking ${pct(t.tracking)}`
         : t.kind === 'jammer'
         ? `Range ${t.range} · slows drones ${pct(t.jam.slow)} · halves their evasion`
         : `Range ${t.range}${t.minRange ? ` (min ${t.minRange})` : ''} · ${t.dmg} dmg${t.splash ? ' splash' : ''} · ${t.rate}/s · accuracy ${t.accNear ? `${pct(Math.min(0.99, t.acc * t.accFar))} at max range, ${pct(Math.min(0.99, t.acc * t.accNear))} point-blank` : pct(t.acc)} · tracking ${pct(t.tracking)}${t.trackNear ? ` (+${pct(t.trackNear)} up close)` : ''}`;
       const paths = t.paths.map(p => `<div><h4>${p.name}</h4><ol>${p.tiers.map((tier, ti) => `<li><b>${tier.name}</b>${ti === 3 ? ' <span class="uniq">UNIQUE</span>' : ''} · ${tier.cost}<br><span>${tier.desc}</span></li>`).join('')}</ol></div>`).join('');
-      return `<section class="man-card"><div class="man-card-head"><span class="dot" style="background:${t.color}"></span><b>${t.name}</b><span class="muted">${t.role} · key ${i + 1}</span><span class="cost">${t.cost} funds · ${t.supply} supply</span></div>
+      return `<section class="man-card"><div class="man-card-head"><span class="dot" style="background:${t.color}"></span><b>${t.name}</b><span class="muted">${t.role} · key ${TOWER_KEYS[i]}</span><span class="cost">${t.cost} funds · ${t.supply} supply</span></div>
         <p>${t.desc}</p>${t.good ? `<p class="matchup"><span class="good-txt">Good vs:</span> ${t.good}<br><span class="bad-txt">Weak vs:</span> ${t.bad}</p>` : ''}<p class="muted">${stats}</p><div class="man-paths">${paths}</div></section>`;
     }).join('');
     return `<p class="lead">Every shot rolls to hit: <b>hit chance = accuracy x (1 - evasion x (1 - tracking))</b>. Guns have low tracking, so nimble drones dodge them. Missiles and lasers track well and mostly ignore evasion.</p>
@@ -1004,6 +1017,7 @@ DD.UI = class {
         <li>Towers have HP. After each wave they recover ${Math.round(DD.CONFIG.postWaveRepair * 100)}% of it. Engineer Posts do the rest. A destroyed tower leaves a <b>wreck</b>: Engineer crews can rebuild it with its upgrades (a few seconds to get it back to 1 HP, then normal repair), or you can clear it for ${Math.round(DD.CONFIG.wreckScrap * 100)}% scrap. Selling refunds ${Math.round(DD.CONFIG.sellRefund * 100)}%, but anything you spent on a tower during the current build phase (placing or upgrading it) comes back in full, like roads.</li>
         <li><b>Engineer crews</b> only work while a wave is on, and only travel on roads (and through sites and the HQ). When several posts could take a job, the crew that would get there first takes it, even from a crew already on its way. They can fix cut roads, but can't reach anything past one. They never repair civilian sites. Set what they fix first on the post: ${Object.values(DD.REPAIR.priorities).map(p => `<b>${p.name}</b> (${p.desc.charAt(0).toLowerCase() + p.desc.slice(1)})`).join(', ')}.</li>
         <li><b>Overseer FCR</b> boosts combat towers in its aura. Several Overseers don't stack: each tower takes the best bonus on offer. Crits can slow, mark (+30% damage taken) or stun drones.</li>
+        <li><b>Kitehawk Hangar</b> has no range: it launches kites that hunt anywhere on the map. Each wave it gets a set number of sorties, and it rearms when the next wave starts. Its targeting mode picks what the kites chase, and kites spread out over different drones. <b>Longbow Railgun</b> charges for a moment (watch the dashed aiming line), then its slug hits every drone on that line out to full range.</li>
         <li>A connected Radar gives towers within ${DD.CONFIG.radarRadius} hexes +${DD.CONFIG.radarRangeBonus} range and +${pct(DD.CONFIG.radarAccBonus)} accuracy.</li>
       </ul>${cards}`;
   }
@@ -1071,7 +1085,7 @@ DD.UI = class {
 
   manual_controls() {
     const keys = [
-      ['1 to 9', 'Pick a tower to place'], ['R', 'Road tool (click or drag to paint)'], ['X', 'Remove road tool'],
+      [TOWER_KEYS.slice(0, Object.keys(DD.TOWERS).length).join(' '), 'Pick a tower to place (in build menu order)'], ['R', 'Road tool (click or drag to paint)'], ['X', 'Remove road tool'],
       ['Space', 'Launch the next wave'], ['T', 'Cycle the selected tower\'s targeting mode'], ['P', 'Pause or resume'], ['O', 'Map overlay: supply, tower coverage, off'], ['Esc / right-click', 'Cancel the current tool'],
       ['Click a tower', 'Stats, upgrades, sell'], ['Hover anything on the map', 'Info popup (tap on touch screens)'], ['Click a site', 'Status, Supply Depot upgrades'], 
     ];

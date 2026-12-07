@@ -31,6 +31,11 @@ def burst(x,y,r,c):
 def missile(x,y,L,W,c,head=None):
     head = head or W
     return rc(x-W/2,y-L/2+head,W,L-head,c,W/2) + poly([(x-head/2-0.5,y-L/2+head+1),(x,y-L/2-1),(x+head/2+0.5,y-L/2+head+1)],c) + poly([(x-W/2-2,y+L/2),(x-W/2,y+L/2-5),(x-W/2,y+L/2)],c)+poly([(x+W/2+2,y+L/2),(x+W/2,y+L/2-5),(x+W/2,y+L/2)],c)
+def kite(x,y,s,c,ang=-45):
+    # a small delta-wing interceptor pointing at `ang` degrees
+    a=math.radians(ang); ca,sa=math.cos(a),math.sin(a)
+    pts=[(1.5*s,0),(-s,1.1*s),(-0.5*s,0),(-s,-1.1*s)]
+    return poly([(x+px*ca-py*sa,y+px*sa+py*ca) for px,py in pts],c)
 def quad(x,y,s,c):
     return ln(x-s,y-s,x+s,y+s,c,2)+ln(x-s,y+s,x+s,y-s,c,2)+''.join(ci(x+dx*s,y+dy*s,s*0.55,'none',c,1.6) for dx,dy in [(-1,-1),(1,-1),(-1,1),(1,1)])
 
@@ -43,6 +48,8 @@ def plate(kind, col, t4):
     elif kind=='hex': s = poly([(30*math.cos(math.radians(a)),30*math.sin(math.radians(a))) for a in range(-90,270,60)],PLATE,st,w)
     elif kind=='diamond': s = poly([(0,-32),(32,0),(0,32),(-32,0)],PLATE,st,w)
     elif kind=='crate': s = rc(-27,-27,54,54,PLATE,4,f' stroke="{st}" stroke-width="{w}"')
+    elif kind=='octagon': s = poly([(30*math.cos(math.radians(a)),30*math.sin(math.radians(a))) for a in range(-90+22,270+22,45)],PLATE,st,w)
+    elif kind=='capsule': s = rc(-32,-21,64,42,PLATE,21,f' stroke="{st}" stroke-width="{w}"')
     return s
 
 def ring(tier, col, t4):
@@ -72,6 +79,10 @@ def emb(name,c):
     if name=='target': return ci(0,0,6,'none',c,1.6)+ci(0,0,2,c)
     if name=='truck': return rc(-6,-3,8,6,c,1)+rc(2,-1,4,4,c,1)
     if name=='gear': return ci(0,0,3.5,'none',c,2)+''.join(ln(4*math.cos(a),4*math.sin(a),6.5*math.cos(a),6.5*math.sin(a),c,2) for a in [i*math.pi/3 for i in range(6)])
+    if name=='kites': return kite(-3,2,4,c)+kite(4,-4,4,c)
+    if name=='dive': return ln(-5,-5,4,4,c,2.2)+poly([(6,6),(0,5),(5,0)],c)
+    if name=='slug': return poly([(-6,3),(2,3),(6,0),(2,-3),(-6,-3)],c)
+    if name=='beam': return ln(-7,0,7,0,c,1.6)+ln(-7,-4,7,-4,c,1,' opacity=".6"')+ln(-7,4,7,4,c,1,' opacity=".6"')+ci(7,0,1.8,c)
     if name=='shield': return pa('M0 -7 L6 -4 L5 3 L0 7 L-5 3 L-6 -4 Z',c,1.8)
     return ''
 
@@ -226,6 +237,53 @@ def hw_engineer(c,p,t):
         if t>=4: s += rc(-2.5,-23,5,5,c,1)  # roof beacon
     return s
 
+def hw_kitehawk(c,p,t):
+    # hangar dome at the bottom, kites above it
+    s = pa('M-16 16 L-16 8 A16 13 0 0 1 16 8 L16 16 Z',c,2.4,c,' fill-opacity=".25"') + rc(-6,9,12,7,PLATE,1)
+    if p==0:  # Air Wing: more kites in the air
+        if t>=3:  # tier 3-4: one bold formation replaces the small add-ons
+            pts = [(-12,-12),(0,-20),(12,-12)] if t==3 else [(-14,-10),(-5,-20),(5,-20),(14,-10)]
+            s += ''.join(kite(x,y,5.5,c,-90) for x,y in pts)
+            if t>=4: s += pa(arc(24,-150,-30),HOT,1.6,extra=' stroke-dasharray="2 3"')
+        else:
+            s += kite(0,-12,7,c,-90)
+            if t>=1: s += kite(-14,-4,5,c,-90)
+            if t>=2: s += ci(14,-4,3,'none',HOT,1.6)+ci(14,-4,1,HOT)  # drop tank
+        return s
+    if p==1:  # Strike Wing: deadlier kites
+        if t>=3:
+            s += kite(2,-10,9 if t>=4 else 7.5,c,45) + ln(-14,-26,-4,-16,HOT,2,' stroke-dasharray="3 2"')  # diving kite
+            if t>=4: s += star(14,2,7,3,HOT)
+        else:
+            s += kite(0,-12,7,c,-90)
+            if t>=1: s += ln(-7,-12,-7,-22,HOT,1.6)+ln(7,-12,7,-22,HOT,1.6)
+            if t>=2: s += ci(0,-24,2.4,HOT)
+        return s
+    return s + kite(0,-12,7,c,-90)
+
+def hw_longbow(c,p,t):
+    # two rails on a diagonal, breech block at the back
+    L = 22 + (6 if p==1 and t>=1 else 0)
+    gap = 3.2 if not (p==1 and t>=2) else 5
+    w = 2.6 if not (p==0 and t>=3) else 3.8
+    ang = math.radians(-35); ux,uy = math.cos(ang),math.sin(ang); nx,ny = -uy,ux
+    x0,y0 = -12,10
+    s = ''
+    for o in (-gap,gap):
+        s += ln(round(x0+nx*o,1),round(y0+ny*o,1),round(x0+nx*o+ux*L,1),round(y0+ny*o+uy*L,1),c,w)
+    s += rc(-19,4,13,13,c,2,f' transform="rotate(-35 -12 10)"')
+    mx,my = round(x0+ux*L,1),round(y0+uy*L,1)
+    if p==0:
+        if t>=1 and t<3: s += ci(mx-ux*4,my-uy*4,2.4,HOT)  # slug in the rails
+        if t>=2 and t<3: s += ''.join(rc(-24+i*5,18,3.5,6,c,0.8) for i in range(3))  # capacitor cells
+        if t>=3: s += poly([(mx+ux*6,my+uy*6),(mx+nx*4,my+ny*4),(mx-nx*4,my-ny*4)],HOT)  # sabot dart
+        if t>=4: s += burst(mx+ux*10,my+uy*10,8,HOT)
+    if p==1:
+        if t>=3:  # plasma wake trailing out of the muzzle
+            s += ln(mx,my,round(mx+ux*(18 if t>=4 else 12),1),round(my+uy*(18 if t>=4 else 12),1),HOT,2 if t<4 else 3,' stroke-dasharray="3 2"' if t<4 else '')
+        if t>=4: s += ci(mx,my,4,'none',HOT,1.6)
+    return s
+
 def hw_fielddepot(c,p,t):
     return rc(-14,0,12,12,c,1.5)+rc(2,0,12,12,c,1.5)+rc(-6,-13,12,12,c,1.5)
 
@@ -235,6 +293,8 @@ TOWERS = {
  'bulwark':   dict(name='Bulwark SPAAG', col='#f0a050', plate='hull',  hw=hw_bulwark, paths=[('Airburst','burst'),('Battery Command','radar')]),
  'thornwall': dict(name='Thornwall CIWS', col='#7fd0ff', plate='round',hw=hw_thornwall, paths=[('Rotary Cannon','spin'),('Directed Energy','bolt')]),
  'skyreach':  dict(name='Skyreach SAM', col='#ff8fb0', plate='square', hw=hw_skyreach, paths=[('Long Range','rocket'),('Point Defense','pair')]),
+ 'kitehawk':  dict(name='Kitehawk Hangar', col='#8fa8ff', plate='octagon', hw=hw_kitehawk, paths=[('Air Wing','kites'),('Strike Wing','dive')]),
+ 'longbow':   dict(name='Longbow Railgun', col='#e0e6ff', plate='capsule', hw=hw_longbow, paths=[('Penetrator','slug'),('Overcharge','beam')]),
  'staticveil':dict(name='Static Veil EW', col='#c69bff', plate='hex',  hw=hw_staticveil, paths=[('Wideband Jamming','waves'),('Spoofing','hook')]),
  'overseer':  dict(name='Overseer FCR', col='#7dffd8', plate='diamond',hw=hw_overseer, paths=[('Fire Direction','chip'),('Target Analysis','target')]),
  'engineer':  dict(name='Engineer Post', col='#ffd27a', plate='diamond',hw=hw_engineer, paths=[('More Crews','truck'),('Field Workshop','gear')]),
@@ -272,6 +332,7 @@ def build():
     with open(path, 'w') as f:
         f.write('// Generated by tools/tower_icons.py. Do not edit by hand.\n')
         f.write('// key: "-" = no upgrades, "<path><tier>" e.g. "13" = path 1 tier 3. Value: [art, pathBadge] SVG, viewBox -50..50.\n')
+        f.write('DD.TOWER_ICON_SIZE = 38;\n')
         f.write('DD.TOWER_ICONS = ' + json.dumps(out, separators=(',', ':')) + ';\n')
     print('wrote', os.path.normpath(path))
 
