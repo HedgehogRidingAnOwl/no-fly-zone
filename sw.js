@@ -2,7 +2,7 @@
 // Game files are network-first: online you always get the latest push, offline you get the last copy.
 // The supabase-js library and fonts are versioned URLs, so they're cache-first.
 // Supabase itself (sign-in, leaderboard, saves) is never cached.
-const CACHE = 'nfz-v4';
+const CACHE = 'nfz-v5';
 const SHELL = ['./', 'index.html', 'config.js', 'manifest.webmanifest', 'css/style.css',
   'js/data.js', 'js/rng.js', 'js/hex.js', 'js/map.js', 'js/network.js', 'js/towers.js', 'js/drones.js', 'js/crews.js',
   'js/game.js', 'js/replay.js', 'js/tower-icons.js', 'js/render.js', 'js/ui.js', 'js/fx.js', 'js/vfx.js', 'js/online.js', 'js/main.js',
