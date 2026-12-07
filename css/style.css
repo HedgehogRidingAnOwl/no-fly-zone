@@ -33,15 +33,22 @@ h2 { font: 600 13px/1 'Chakra Petch', system-ui, sans-serif; letter-spacing: .02
 }
 .brand { font: 700 22px/1 'Chakra Petch', system-ui, sans-serif; color: var(--accent); white-space: nowrap; }
 .ver { font-size: 12px; color: var(--quiet); font-weight: 500; }
-.stats { display: flex; flex-wrap: wrap; gap: 6px 16px; flex: 1; }
+.stats { display: flex; flex-wrap: wrap; gap: 6px 16px; flex: 1 0 auto; }
 .stat { display: flex; flex-direction: column; }
 .stat b { font: 600 18px/1.1 'Chakra Petch', system-ui, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .stat span { font-size: 12px; color: var(--quiet); }
 .stat.bad b { color: var(--bad); }
+/* Chakra Petch has proportional digits and no tabular figures, so tabular-nums does nothing.
+   Reserve room for each number instead (1ch = its widest digit), so the bar holds still as counts tick up. */
+.stat.wave b { min-width: 3ch; }
+.stat.funds b { min-width: 6ch; }
+.stat.supply b { min-width: 5ch; }
+.stat.kills b { min-width: 5ch; }
 .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .launch {
   background: var(--accent); color: #062010; border: 0; border-radius: 8px;
   padding: 10px 16px; font: 700 15px/1 'Chakra Petch', system-ui, sans-serif; min-height: 40px; white-space: nowrap;
+  min-width: 11.5em; /* fits "Launch wave 15 (3s)" so the label swap doesn't nudge the controls */
 }
 .launch:disabled { background: #2b3a31; color: var(--quiet); cursor: default; }
 .speed { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
@@ -383,6 +390,7 @@ h2 { font: 600 13px/1 'Chakra Petch', system-ui, sans-serif; letter-spacing: .02
   .stat:has(.short) span:not(.short) { display: none; }
   .stat .short { display: inline; }
   .stat.kills { display: none; }
+  .stat.wave b { min-width: 2ch; } .stat.funds b { min-width: 5ch; } .stat.supply b { min-width: 4ch; }
   .board-btn { grid-area: board-btn; align-self: center; min-height: 40px; font-size: 12px; margin-top: env(safe-area-inset-top, 0px); }
   #helpBtn { grid-area: help; align-self: center; margin: env(safe-area-inset-top, 0px) max(10px, env(safe-area-inset-right, 0px)) 0 8px; min-width: 44px; min-height: 40px; }
   .board-btn:not([hidden]) { margin-left: 8px; }
