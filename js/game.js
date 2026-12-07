@@ -147,7 +147,18 @@ DD.Game = class {
   }
   towerSupply(type) { return DD.TOWERS[type].supply ? Math.max(1, DD.TOWERS[type].supply + this.ta(this.rm.supplyAdd, type)) : 0; }
   tierCost(tier) { return Math.round(tier.cost * this.rm.upgradeCostMul / 5) * 5; }
-  sellValue(t) { return Math.round(t.invested * (this.rm.sellRefund ?? DD.CONFIG.sellRefund)); }
+  // Funds spent on a tower (placing or upgrading) during the current build phase come back in full,
+  // like roads, so misclicks are free to fix. Everything older refunds at the normal sell rate.
+  freshSpend(t) { return this.phase === 'build' && t.freshPhase === this.phaseId ? Math.min(t.freshSpend || 0, t.invested) : 0; }
+  sellValue(t) {
+    const fresh = this.freshSpend(t);
+    return Math.round((t.invested - fresh) * (this.rm.sellRefund ?? DD.CONFIG.sellRefund)) + fresh;
+  }
+  noteSpend(t, cost) {
+    if (this.phase !== 'build' || !cost) return;
+    if (t.freshPhase !== this.phaseId) { t.freshPhase = this.phaseId; t.freshSpend = 0; }
+    t.freshSpend += cost;
+  }
   supportCost(key) { return Math.round(DD.SUPPORTS[key].cost * this.rm.supportCostMul / 5) * 5; }
   towerMaxHp(t) { return Math.round(t.def.hp * this.mods.towerHpMul * this.rm.towerHpMul); }
   scaleCivHp(mul, heal) {
@@ -196,6 +207,7 @@ DD.Game = class {
       cd: 0, secCd: 0, spoofCd: 0, hijackCd: 0, beamTarget: null, beamTime: 0, dead: false, jammedUntil: -1,
     };
     t.hp = t.maxHp = this.towerMaxHp(t);
+    this.noteSpend(t, cost);
     this.stats.towers[t.id] = { id: t.id, type, name: def.name, kills: 0, dmg: 0, wave: this.wave + (this.phase === 'wave' ? 0 : 1), path: null, level: 0, fate: 'standing' };
     this.towers.push(t);
     this.tile(c, r).tower = t;
@@ -340,6 +352,7 @@ DD.Game = class {
     t.path = path;
     t.level++;
     t.invested += info.cost;
+    this.noteSpend(t, info.cost);
     const rec = this.stats.towers[t.id];
     if (rec) { rec.path = path; rec.level = t.level; }
     if (t.level === 4) {
