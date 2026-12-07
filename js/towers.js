@@ -239,8 +239,13 @@ DD.Towers = (function () {
     if (s.spoof) {
       t.spoofCd -= dt;
       if (t.spoofCd <= 0) {
-        const d = candidates(t, g, t.range, d => d.def.frame === 'fixed' && !d.def.boss && !(d.spoofUntil > g.time))[0];
-        if (d) {
+        const list = candidates(t, g, t.range, d => d.def.frame === 'fixed' && !d.def.boss && !(d.spoofUntil > g.time));
+        const d = list.find(o => o.def.munition) || list[0]; // incoming missiles first
+        if (d && d.def.munition) { // a spoofed Fang loses its lock and comes down harmlessly
+          g.effects.push({ kind: 'ring', x: d.x, y: d.y, r: 14, life: 0.5, max: 0.5, color: t.def.color });
+          g.killDrone(d, true, t);
+          t.spoofCd = s.spoof.cd;
+        } else if (d) {
           d.spoofUntil = g.time + 6;
           d.spoofPoint = g.randomEdgePoint(true);
           g.effects.push({ kind: 'ring', x: d.x, y: d.y, r: 14, life: 0.5, max: 0.5, color: t.def.color });

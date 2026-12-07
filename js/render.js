@@ -642,8 +642,29 @@ DD.Render = class {
   drawDrones(ctx) {
     const g = this.g, nk = this.nightK || 0, clk = this.fxClock;
     const phase = this.dronePhase || (this.dronePhase = new WeakMap());
+    // Cicada jamming bubbles go underneath everything
+    for (const d of g.drones) {
+      if (!d.def.aura) continue;
+      const R = d.def.aura.radius * g.U, pulse = 0.5 + 0.5 * Math.sin(clk * 4 + d.id);
+      ctx.fillStyle = `rgba(90,215,255,${(0.05 + 0.04 * pulse).toFixed(3)})`;
+      ctx.strokeStyle = `rgba(90,215,255,${(0.25 + 0.2 * pulse).toFixed(3)})`;
+      ctx.lineWidth = 1; ctx.setLineDash([4, 5]);
+      ctx.beginPath(); ctx.arc(d.x, d.y, R, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.setLineDash([]);
+    }
     for (const d of g.drones) {
       const def = d.def;
+      if (def.munition) { // Fang missile: a bright dart with a hot exhaust
+        ctx.save(); ctx.translate(d.x, d.y); ctx.rotate(d.heading);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = 'rgba(255,190,90,0.6)'; ctx.beginPath(); ctx.arc(-6, 0, 3 + Math.random() * 1.5, 0, Math.PI * 2); ctx.fill();
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.strokeStyle = def.color; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.moveTo(5, 0); ctx.lineTo(-5, 0); ctx.stroke();
+        ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-5, -3); ctx.lineTo(-3, 0); ctx.lineTo(-5, 3); ctx.stroke();
+        ctx.restore();
+        continue;
+      }
       const size = def.boss ? 18 : def.miniBoss ? 13 : def.ai === 'siege' ? 14 : def.size === 'heavy' ? 10 : def.size === 'medium' ? 8 : 6;
       ctx.save();
       ctx.translate(d.x, d.y);
@@ -656,6 +677,17 @@ DD.Render = class {
       ctx.lineWidth = (d.spoofUntil > g.time) ? 2 : 1;
       if (def.ai === 'siege') { // armored hull under the rotors
         ctx.fillStyle = '#5a3a1a'; ctx.fillRect(-size * 0.6, -size * 0.45, size * 1.2, size * 0.9); ctx.fillStyle = def.color;
+      }
+      if (def.ai === 'harm' && d.ammo > 0) { // Fangs still on the wing pylons
+        ctx.fillStyle = '#fff3a8';
+        for (let i = 0; i < d.ammo; i++) { const y = (i ? 1 : -1) * size * 0.85; ctx.fillRect(-size * 0.3, y - 1, size * 0.9, 2); }
+        ctx.fillStyle = def.color;
+      }
+      if (def.ai === 'escort') { // antenna mast
+        ctx.strokeStyle = '#dff6ff'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(size * 1.3, 0); ctx.stroke();
+        ctx.beginPath(); ctx.arc(size * 1.3, 0, 1.8, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = 'rgba(0,0,0,0.6)';
       }
       if (def.frame === 'rotor') {
         ctx.lineWidth = Math.max(1.5, size / 4);
