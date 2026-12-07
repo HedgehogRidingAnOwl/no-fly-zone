@@ -79,7 +79,7 @@ DD.SITES = {
   hospital: { name: 'Hospital',    kind: 'civ',   hp: 200, icon: 'H', fundsPerWave: 25, about: 'The regional hospital. Fragile, but its staff and donors keep funds coming.', targetedBy: 'Lances, Hivemothers, Kestrels with no tower in sight, and Hornets if it is the nearest structure' },
   power:    { name: 'Power Plant', kind: 'civ',   hp: 400, icon: 'P', about: 'Keeps the lights on for the region, including the spotlights your gunners aim by. If it falls or is evacuated, every tower loses 5% accuracy. Tough, and a favourite target because Lances prefer big sites.', targetedBy: 'Lances (often), Hivemothers, Kestrels with no tower in sight, and Hornets if it is the nearest structure' },
   depot:    { name: 'Supply Depot',  kind: 'strat', hp: 250, icon: 'D', desc: '+6 supply cap, +40 funds per wave. Upgrades add supply to every Field Depot', about: 'Warehouses and trucks that keep your batteries fed.', targetedBy: 'Mules (they prefer connected sites), Sledges once your support towers and key roads are gone and Hornets if it is the nearest structure' },
-  radar:    { name: 'Radar Station', kind: 'strat', hp: 200, icon: 'R', desc: 'Towers within 5 hexes: +1 range, +10% hit chance. SAMs ignore decoys', about: 'A long-range air surveillance radar.', targetedBy: 'Mules (they prefer connected sites), Sledges once your support towers and key roads are gone and Hornets if it is the nearest structure' },
+  radar:    { name: 'Radar Station', kind: 'strat', hp: 200, icon: 'R', desc: 'Towers within 5 hexes: +1 range, +10% hit chance. SAMs ignore decoys. Reveals stealthy Wraiths within 5 hexes', about: 'A long-range air surveillance radar.', targetedBy: 'Mules (they prefer connected sites), Sledges once your support towers and key roads are gone and Hornets if it is the nearest structure' },
   airfield: { name: 'Airfield',      kind: 'strat', hp: 300, icon: 'A', desc: 'Unlocks Air Patrol, support cooldowns -20%', about: 'A forward airstrip with fighters on alert.', targetedBy: 'Mules (they prefer connected sites), Sledges once your support towers and key roads are gone and Hornets if it is the nearest structure' },
 };
 
@@ -262,7 +262,7 @@ DD.TOWERS = {
     cost: 200, supply: 2, hp: 130, range: 2.5, kind: 'support',
     aura: { acc: 0.05 },
     good: 'Making a cluster of combat towers stronger', bad: 'Deals no damage; only helps towers within its short range. Vipers hunt it with anti-radiation missiles',
-    desc: 'No guns. Combat towers in range get its bonuses. Several Overseers don\'t stack: each tower takes the best one.',
+    desc: 'No guns. Combat towers in range get its bonuses. Several Overseers don\'t stack: each tower takes the best one. Its radar also reveals stealthy Wraiths out to 2 hexes past its range.',
     paths: [
       { name: 'Fire Direction', tiers: [
         { name: 'Ballistic computer', cost: 150, desc: 'Towers in range fire 15% faster', mods: { aura: { acc: 0.05, rate: 1.15 } } },
@@ -322,18 +322,22 @@ DD.DRONES = {
   shepherd: { name: 'Shepherd', role: 'Swarm controller (mini-boss)', frame: 'fixed', size: 'heavy', speed: 0.6, hp: 900, evasion: 0, dmg: 150, bounty: 90, cost: 45, unlock: 12, ai: 'carrier', color: '#ff7a59', turn: 0.6, miniBoss: true, launchEvery: 7, launchCount: 2, armor: 4, max: 2 },
   cicada:   { name: 'Cicada',   role: 'EW escort (jammer)',  frame: 'rotor', size: 'medium', speed: 1.3, hp: 85,   evasion: 0,    dmg: 20,  bounty: 6,   cost: 6,  unlock: 7, ai: 'escort',  color: '#5ad7ff', max: 2, aura: { radius: 2.5, evasion: 0.25 } },
   viper:    { name: 'Viper',    role: 'Radar hunter (HARM)',  frame: 'fixed', size: 'medium', speed: 1.3, hp: 120,  evasion: 0.1,  dmg: 60,  bounty: 8,   cost: 8,  unlock: 9, ai: 'harm',    color: '#e8ff6b', turn: 1.2, armor: 2, max: 2, missiles: 2, launchRange: 5, launchCd: 2.5 },
+  moth:     { name: 'Moth',     role: 'Smoke layer',          frame: 'fixed', size: 'medium', speed: 1.1, hp: 100,  evasion: 0.1,  dmg: 0,   bounty: 8,   cost: 7,  unlock: 10, ai: 'smoke',   color: '#b8b2a6', turn: 1.1, max: 2, smokes: 4, smoke: { every: 2.5, radius: 1.5, time: 10, rangeMul: 0.6 } },
+  wraith:   { name: 'Wraith',   role: 'Stealth strike wing',  frame: 'fixed', size: 'medium', speed: 1.4, hp: 90,   evasion: 0.15, dmg: 70,  bounty: 12,  cost: 9,  unlock: 11, ai: 'strike',  color: '#8f9bb3', turn: 1.0, max: 3, stealth: { seeAt: 2, fcrReveal: 2 } },
+  tick:     { name: 'Tick',     role: 'Parasite (shuts towers down)', frame: 'rotor', size: 'small', speed: 1.5, hp: 60, evasion: 0.2, dmg: 5, bounty: 8, cost: 7, unlock: 13, ai: 'parasite', color: '#ff5fa2', max: 3 },
+  salamander:{ name: 'Salamander', role: 'Incendiary bomber',  frame: 'rotor', size: 'medium', speed: 1.0, hp: 140, evasion: 0.05, dmg: 30, bounty: 12,  cost: 10, unlock: 14, ai: 'incendiary', color: '#ff7b2e', armor: 3, max: 2, firebombs: 2, fire: { dps: 6, time: 10 } },
   fang:     { name: 'Fang',     role: 'Anti-radiation missile', frame: 'fixed', size: 'small', speed: 3.2, hp: 14, evasion: 0.35, dmg: 70,  bounty: 2,   cost: 0,  unlock: 99, ai: 'arm',     color: '#fff3a8', turn: 5, munition: true },
   hivemother:{ name: 'Hivemother', role: 'Carrier (boss)',   frame: 'fixed', size: 'heavy',  speed: 0.5, hp: 2500, evasion: 0,    dmg: 300, bounty: 240, cost: 0,  unlock: 99, ai: 'carrier', color: '#ff2e2e', turn: 0.5, boss: true, launchEvery: 6, launchCount: 4, armor: 8 },
 };
 
 // Wave themes skew which drones a wave buys. Weights per drone type.
 DD.THEMES = {
-  Swarm:  { cicada: 1.2, shepherd: 0.6, hornet: 9, kestrel: 1, lance: 1, mimic: 1, watcher: 0.5, mule: 0.5, termite: 0.5 },
-  Strike: { viper: 0.8, cicada: 0.8, hornet: 1, lance: 7, mimic: 2, kestrel: 1, watcher: 0.5, mule: 1, termite: 0.5 },
-  Hunter: { viper: 2, hornet: 1, kestrel: 7, watcher: 1.5, lance: 1, mule: 1, termite: 1 },
-  Armored: { cicada: 1.5, hornet: 1, lance: 4, mule: 6, kestrel: 1, termite: 1, sledge: 1.5 },
-  Siege:  { hornet: 3, lance: 1, mule: 3, termite: 3, sledge: 2 },
-  Mixed:  { cicada: 0.8, viper: 0.6, shepherd: 0.4, hornet: 3, kestrel: 2, lance: 2, mimic: 1, watcher: 1, mule: 1.5, termite: 1, sledge: 0.5 },
+  Swarm:  { moth: 0.8, tick: 0.6, cicada: 1.2, shepherd: 0.6, hornet: 9, kestrel: 1, lance: 1, mimic: 1, watcher: 0.5, mule: 0.5, termite: 0.5 },
+  Strike: { wraith: 1.5, moth: 0.8, viper: 0.8, cicada: 0.8, hornet: 1, lance: 7, mimic: 2, kestrel: 1, watcher: 0.5, mule: 1, termite: 0.5 },
+  Hunter: { tick: 1.5, wraith: 1, viper: 2, hornet: 1, kestrel: 7, watcher: 1.5, lance: 1, mule: 1, termite: 1 },
+  Armored: { salamander: 1, moth: 0.8, cicada: 1.5, hornet: 1, lance: 4, mule: 6, kestrel: 1, termite: 1, sledge: 1.5 },
+  Siege:  { salamander: 1.5, tick: 1, hornet: 3, lance: 1, mule: 3, termite: 3, sledge: 2 },
+  Mixed:  { wraith: 0.6, moth: 0.5, tick: 0.5, salamander: 0.4, cicada: 0.8, viper: 0.6, shepherd: 0.4, hornet: 3, kestrel: 2, lance: 2, mimic: 1, watcher: 1, mule: 1.5, termite: 1, sledge: 0.5 },
 };
 
 // Threat budget per wave. After wave 10 it climbs faster.

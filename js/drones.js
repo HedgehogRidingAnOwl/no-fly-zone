@@ -16,6 +16,7 @@ DD.Drones = (function () {
       phase: g.aiRng.random() * Math.PI * 2, t: 0, scanCd: 0,
       launchCd: def.launchEvery || 0, bombCd: def.bombEvery || 0, pathTimer: 0,
       hovering: false, cutTimer: 0, ammo: def.missiles || 0, fireCd: 0,
+      smokes: def.smokes || 0, dropCd: 0, bombs: def.firebombs || 0, revealed: !def.stealth,
     };
   }
 
@@ -50,6 +51,19 @@ DD.Drones = (function () {
   // Towers that radiate: what anti-radiation missiles home on
   const isEmitter = (t) => !t.wrecked && !t.dead && ['jammer', 'support'].includes(t.stats ? t.stats.kind : t.def.kind);
   const emitters = (g) => g.towers.filter(isEmitter);
+  // The tower at the heart of your tightest cluster (most towers on it and its 6 neighbours), skipping ones this drone already hit
+  function cluster(d, g) {
+    let best = null, bs = -Infinity;
+    for (const t of g.towers) {
+      if (t.wrecked || (d.done && d.done.has(t))) continue;
+      let n = 0;
+      for (const o of g.towers) if (!o.wrecked && DD.Hex.dist(o.c, o.r, t.c, t.r) <= 1) n++;
+      const sc = n * 1000 + t.invested / 20 - d2(d, t) / g.U;
+      if (sc > bs) { bs = sc; best = t; }
+    }
+    return best;
+  }
+  const exitPoint = (g) => ({ type: 'point', ...g.randomEdgePoint(false), exit: true });
 
   const choose = {
     // Hornet: nearest structure. With a Watcher overhead, it goes for your best tower instead.
@@ -155,6 +169,23 @@ DD.Drones = (function () {
       const t = near(emitters(g), 4) || near(g.towers.filter(t => !t.wrecked), 2);
       return t ? { type: 'tower', tower: t } : null;
     },
+    // Moth: flies over your tightest tower clusters laying smoke, then leaves the map
+    smoke(d, g) {
+      const t = d.smokes > 0 && cluster(d, g);
+      return t ? { type: 'tower', tower: t } : exitPoint(g);
+    },
+    // Tick: the most expensive tower within 7 hexes that has no Tick on it yet (else the nearest free one)
+    parasite(d, g) {
+      const free = g.towers.filter(t => !t.wrecked && !(t.tick && !t.tick.dead && t.tick !== d));
+      const rich = free.filter(t => d2(d, t) < 7 * g.U).sort((a, b) => b.invested - a.invested || a.id - b.id)[0];
+      const t = rich || nearestOf(d, free);
+      return t ? { type: 'tower', tower: t } : choose.nearest(d, g);
+    },
+    // Salamander: firebombs your tightest tower clusters, then dives the nearest tower
+    incendiary(d, g) {
+      const t = d.bombs > 0 ? cluster(d, g) : nearestOf(d, g.towers.filter(t => !t.wrecked));
+      return t ? { type: 'tower', tower: t } : nearestSite(d, liveCivs(g));
+    },
     carrier(d, g) {
       const civ = liveCivs(g).sort((a, b) => b.hp - a.hp)[0];
       return civ ? { type: 'site', site: civ } : null;
@@ -214,6 +245,23 @@ DD.Drones = (function () {
     const ai = d.def.ai;
     if (ai === 'recon') { g.watcherEscaped = true; g.removeDrone(d); g.log('A Watcher escaped with intel. Next wave will be bigger.', 'warn'); return; }
     if (ai === 'decoy') { g.removeDrone(d); return; }
+    if (d.tgt.exit) { g.removeDrone(d); return; } // Moth: job done, gone
+    if (ai === 'smoke') { retarget(d, g); return; } // over the cluster: on to the next one
+    if (ai === 'incendiary' && d.bombs > 0 && d.tgt.type === 'tower') {
+      d.bombs--;
+      g.firebomb(d.tgt.tower.c, d.tgt.tower.r, d);
+      retarget(d, g);
+      return;
+    }
+    if (ai === 'parasite' && d.tgt.type === 'tower') { // latch on: the tower is switched off while the Tick sits on it
+      const t = d.tgt.tower;
+      if (t.tick && !t.tick.dead && t.tick !== d) { retarget(d, g); return; }
+      t.tick = d;
+      d.hovering = true;
+      d.x = t.x; d.y = t.y;
+      g.hitStructure(d.tgt, d.def.dmg * dt, d);
+      return;
+    }
     if (ai === 'bomber') {
       d.hovering = true;
       d.bombCd -= dt;
@@ -279,6 +327,7 @@ DD.Drones = (function () {
 
   function update(d, dt, g) {
     d.t += dt;
+    if (d.def.stealth) d.revealed = g.reveals(d);
     if (d.stunUntil > g.time && !d.def.boss) return; // stunned by a Kill Chain crit
     const U = g.U;
     const spd = d.def.speed * U * g.rm.droneSpeedMul * (1 - g.droneSlow(d));
@@ -323,6 +372,16 @@ DD.Drones = (function () {
           fireFang(d, d.tgt.tower, g);
           if (d.ammo <= 0) retarget(d, g);
         }
+      }
+    }
+    // Moths lay smoke whenever they're over a tower
+    if (d.def.ai === 'smoke' && d.smokes > 0) {
+      d.dropCd -= dt;
+      if (d.dropCd <= 0 && g.towers.some(t => !t.wrecked && d2(d, t) < 1.2 * g.U)) {
+        d.dropCd = d.def.smoke.every;
+        d.smokes--;
+        const S = d.def.smoke;
+        g.smokes.push({ x: d.x, y: d.y, r: S.radius * g.U, life: S.time, max: S.time });
       }
     }
     // Mules re-plan their sneaky route now and then

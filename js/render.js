@@ -642,6 +642,20 @@ DD.Render = class {
   drawDrones(ctx) {
     const g = this.g, nk = this.nightK || 0, clk = this.fxClock;
     const phase = this.dronePhase || (this.dronePhase = new WeakMap());
+    // Salamander fires: burning hexes
+    for (const f of g.fires) {
+      const a = Math.min(1, f.life / 2) * (0.75 + 0.25 * Math.sin(clk * 9 + f.c * 3 + f.r));
+      const R = g.U * 0.55;
+      const grad = ctx.createRadialGradient(f.x, f.y, 1, f.x, f.y, R);
+      grad.addColorStop(0, `rgba(255,200,80,${(0.55 * a).toFixed(3)})`);
+      grad.addColorStop(1, 'rgba(255,80,20,0)');
+      ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(f.x, f.y, R, 0, Math.PI * 2); ctx.fill();
+    }
+    // Ticks: a pink warning ring on every tower one is sitting on
+    for (const t of g.towers) if (t.tick && !t.tick.dead) {
+      ctx.strokeStyle = `rgba(255,95,162,${(0.5 + 0.4 * Math.sin(clk * 8)).toFixed(3)})`; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(t.x, t.y, g.U * 0.5, 0, Math.PI * 2); ctx.stroke();
+    }
     // Cicada jamming bubbles go underneath everything
     for (const d of g.drones) {
       if (!d.def.aura) continue;
@@ -667,6 +681,7 @@ DD.Render = class {
       }
       const size = def.boss ? 18 : def.miniBoss ? 13 : def.ai === 'siege' ? 14 : def.size === 'heavy' ? 10 : def.size === 'medium' ? 8 : 6;
       ctx.save();
+      if (!d.revealed) ctx.globalAlpha = 0.3; // stealthy Wraith that no tower can see yet
       ctx.translate(d.x, d.y);
       // shadow
       ctx.fillStyle = 'rgba(0,0,0,0.35)';
@@ -787,6 +802,15 @@ DD.Render = class {
 
   drawEffects(ctx) {
     const g = this.g;
+    for (const s of g.smokes) { // Moth smoke screens: soft grey puffs that thin out as they fade
+      const a = Math.min(1, s.life / 2, (s.max - s.life) * 2 + 0.2);
+      for (let i = 0; i < 5; i++) {
+        const ang = i * 1.257 + s.max, rr = s.r * (i ? 0.5 : 0), px = s.x + Math.cos(ang) * rr, py = s.y + Math.sin(ang) * rr;
+        const grad = ctx.createRadialGradient(px, py, 1, px, py, s.r * 0.75);
+        grad.addColorStop(0, `rgba(205,200,190,${(0.4 * a).toFixed(3)})`); grad.addColorStop(1, 'rgba(205,200,190,0)');
+        ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(px, py, s.r * 0.75, 0, Math.PI * 2); ctx.fill();
+      }
+    }
     for (const e of g.effects) {
       const a = Math.max(0, e.life / e.max);
       if (e.kind === 'shell') {
