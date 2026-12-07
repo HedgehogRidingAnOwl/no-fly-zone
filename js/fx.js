@@ -149,7 +149,7 @@ DD.Fx = {
     wrap('gameOver', function (orig, a) { F.Audio.play('defeat'); return orig.apply(this, a); });
     const ok = (name, snd) => wrap(name, function (orig, a) { const r = orig.apply(this, a); if (r == null) F.Audio.play(snd); return r; });
     ok('buildTower', 'build'); ok('upgrade', 'upgrade'); ok('upgradeDepot', 'upgrade'); ok('sellTower', 'sell');
-    ok('buildRoad', 'road'); ok('removeRoad', 'road'); ok('useSupport', 'support'); ok('moveTower', 'build');
+    ok('buildRoad', 'road'); ok('removeRoad', 'road'); ok('useSupport', 'support');
   },
 
   onDamage(d, dealt) {

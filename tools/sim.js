@@ -3,7 +3,7 @@ const vm = require('vm'), fs = require('fs');
 const ctx = { console, Math, Date, performance: { now: () => 0 } };
 ctx.window = ctx; vm.createContext(ctx);
 for (const f of ['data', 'rng', 'hex', 'map', 'network', 'towers', 'drones', 'crews', 'game'])
-  vm.runInContext(fs.readFileSync(`/home/user/drone-defense/js/${f}.js`, 'utf8'), ctx, { filename: f + '.js' });
+  vm.runInContext(fs.readFileSync(require('path').join(__dirname, '..', 'js', f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
 const DD = ctx.DD;
 const seed = +(process.argv[2] || 444), pattern = (process.argv[3] || '0').split('').map(Number), maxWave = +(process.argv[4] || 20), rich = process.argv[5] === 'rich';
 const g = new DD.Game(seed);

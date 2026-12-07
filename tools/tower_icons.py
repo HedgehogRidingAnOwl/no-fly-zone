@@ -173,7 +173,7 @@ def hw_bulwark(c,p,t):
     if p==1:
         if t>=1: s += pa(arc(6,200,340),c,2.2,extra=' transform="translate(-18 14)"')
         if t>=2: s += pa(arc(14,110,190),c,1.8,extra=' opacity=".8"')+pa(arc(14,-10,70),c,1.8,extra=' opacity=".8"')
-        if t>=3: s += ''.join(ci(x,y,2.4,c) for x,y in [(-22,-17),(22,-17),(-22,17),(22,17)])
+        if t>=3: s += ''.join(ln(x0,y0,x1,y1,HOT,1.8,' stroke-dasharray="3 2"')+ci(x1,y1,3,HOT) for x0,y0,x1,y1 in [(-11,6,-23,13),(11,6,23,13)])  # fire-control link to neighbours
         if t>=4: s += ln(-16,-8,-16,-24,c,1.8)+poly([(-16,-24),(-8,-21),(-16,-18)],GOLD)
     return s
 
