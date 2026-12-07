@@ -26,6 +26,16 @@ then visit http://localhost:8000. Pick a daily run, a random run, or type a seed
 
 Push this folder to a public repo, then in the repo go to Settings > Pages and choose "Deploy from a branch", branch `main`, folder `/ (root)`. The game will be at `https://<username>.github.io/<repo-name>/`.
 
+## Install it as an app (phones and desktops)
+
+The Pages site is an installable web app. On Android, open it in Chrome and tap **Install app** (or menu > **Add to Home screen**). On a computer, use the install icon in Chrome or Edge's address bar. On an iPhone, tap Share > **Add to Home Screen** in Safari.
+
+- **Offline:** once it's been opened online, the game runs with no connection. Sign-in and the leaderboard come back when you're online.
+- **Updates:** every push to `main` reaches the app the next time it's opened online. Nothing to rebuild.
+- **Saves:** a signed-in player's run is saved after every wave, to the database and to the device. If the connection drops, it keeps saving on the device; when it's back, the newer of the two copies wins.
+
+`sw.js` (the service worker) lists the files it keeps for offline play. Add new files there too, or they only work offline after one online visit. `python3 tools/make-icons.py` redraws the icons.
+
 ## Daily leaderboard (optional)
 
 Players can sign in with Discord (it only shares an account ID) and post their daily runs to a leaderboard. Every upload carries a replay of the run, and a checker in GitHub Actions replays it before it counts. It's off until `config.js` is filled in; [SETUP.md](SETUP.md) has the steps. It shares one Supabase project with Supply Line.

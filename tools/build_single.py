@@ -26,6 +26,7 @@ def build(fragment: bool) -> str:
         js = (ROOT / match.group(1)).read_text(encoding="utf-8")
         return f"<script>\n{js}\n</script>"
 
+    html = re.sub(r'<link rel="(manifest|apple-touch-icon)"[^>]*>\s*', "", html)  # installable-app bits only work on the real site
     html = re.sub(r'<link rel="stylesheet" href="([^"]+)">', inline_css, html)
     html = re.sub(r'<script src="([^"]+)"></script>', inline_js, html)
 

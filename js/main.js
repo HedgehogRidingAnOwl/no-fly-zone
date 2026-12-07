@@ -52,5 +52,8 @@ DD.App = class {
 
 // Start once the page is ready (works whether or not the DOM has already loaded).
 const boot = () => { DD.app = new DD.App(); if (DD.Online) DD.Online.init(); };
+// Installable app: the service worker caches the game for offline play (only on the real site, not inside an embed).
+if ('serviceWorker' in navigator && window.self === window.top && /^https:|^http:\/\/localhost/.test(location.href))
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(e => console.warn('Offline mode unavailable:', e)));
 if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', boot);
 else boot();
