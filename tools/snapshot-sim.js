@@ -14,19 +14,35 @@ function bundle() {
     FILES.map(f => `// ----- js/${f}.js -----\n` + fs.readFileSync(path.join(ROOT, 'js', f + '.js'), 'utf8')).join('\n');
 }
 // Loads a bundle into a fresh sandbox and returns its DD namespace.
-function load(code, name) {
-  const ctx = { console: { log() {}, warn() {}, error() {} }, Math, performance: { now: () => 0 } };
+// math: the Math object the rules see (verify-runs.js passes a Firefox-style one to re-check old runs).
+function load(code, name, math = Math) {
+  const ctx = { console: { log() {}, warn() {}, error() {} }, Math: math, performance: { now: () => 0 } };
   ctx.window = ctx; vm.createContext(ctx);
   vm.runInContext(code, ctx, { filename: name });
   return ctx.DD;
 }
-module.exports = { bundle, load, FILES };
+// Rule files must not use Math functions whose last bit differs between browsers (use DD.M from js/rng.js).
+const UNSAFE = /Math\.(hypot|sin|cos|tan|asin|acos|atan|atan2|sinh|cosh|tanh|exp|expm1|log|log1p|log2|log10|pow|cbrt)\(|\*\*/;
+function unsafeMath() {
+  const out = [];
+  for (const f of FILES) fs.readFileSync(path.join(ROOT, 'js', f + '.js'), 'utf8').split('\n').forEach((line, i) => {
+    const code = line.replace(/\/\/.*$/, '');
+    if (UNSAFE.test(code)) out.push(`js/${f}.js:${i + 1}: ${line.trim()}`);
+  });
+  return out;
+}
+module.exports = { bundle, load, FILES, unsafeMath };
 
 if (require.main === module) {
   const code = bundle();
   const v = load(code, 'current').SIM_VERSION;
   const file = path.join(ROOT, 'sim', `v${v}.js`);
   const old = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
+  const unsafe = unsafeMath();
+  if (unsafe.length) {
+    console.log(`::error title=Browser-dependent math::These rule lines use Math functions that differ between browsers, so runs would not replay the same everywhere. Use DD.M (js/rng.js) instead:\n${unsafe.join('\n')}`);
+    process.exit(1);
+  }
   if (process.argv.includes('--check')) {
     if (old === code) { console.log(`sim/v${v}.js is up to date.`); process.exit(0); }
     // The files differ. That's fine if runs still play out exactly the same (say, only a message changed).

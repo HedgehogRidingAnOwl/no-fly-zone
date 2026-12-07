@@ -416,7 +416,7 @@ DD.Game = class {
     // second pass: accuracy aura from Static Veil (Signal triangulation)
     for (const j of this.towers) {
       if (!j.stats.accAura || !j.supplied) continue;
-      for (const t of this.towers) if (t !== j && Math.hypot(t.x - j.x, t.y - j.y) <= j.range) { t.acc += j.stats.accAura; t.buffs.push([`Static Veil triangulation: +${pct(j.stats.accAura)} accuracy`, true]); }
+      for (const t of this.towers) if (t !== j && DD.M.hypot(t.x - j.x, t.y - j.y) <= j.range) { t.acc += j.stats.accAura; t.buffs.push([`Static Veil triangulation: +${pct(j.stats.accAura)} accuracy`, true]); }
     }
     // third pass: Overseer FCR auras. Several don't stack: each tower takes the best of each bonus.
     const sups = this.towers.filter(o => o.stats.kind === 'support' && o.supplied && !o.wrecked);
@@ -425,7 +425,7 @@ DD.Game = class {
       if (!DD.Towers.isCombat(t) || t.wrecked) continue;
       const best = { acc: 0, rate: 1, range: 0, dmg: 1, crit: null };
       for (const o of sups) {
-        if (Math.hypot(t.x - o.x, t.y - o.y) > o.range) continue;
+        if (DD.M.hypot(t.x - o.x, t.y - o.y) > o.range) continue;
         const a = o.stats.aura || {};
         best.acc = Math.max(best.acc, a.acc || 0); best.rate = Math.max(best.rate, a.rate || 1);
         best.range = Math.max(best.range, a.range || 0); best.dmg = Math.max(best.dmg, a.dmg || 1);
@@ -460,7 +460,7 @@ DD.Game = class {
     if (['gun', 'flak', 'missile', 'rail'].includes(def.kind)) {
       const p = DD.Hex.center(c, r);
       let fcr = 0;
-      for (const o of this.towers) if (o.stats && o.stats.kind === 'support' && o.supplied && !o.wrecked && Math.hypot(p.x - o.x, p.y - o.y) <= o.range) fcr = Math.max(fcr, (o.stats.aura && o.stats.aura.range) || 0);
+      for (const o of this.towers) if (o.stats && o.stats.kind === 'support' && o.supplied && !o.wrecked && DD.M.hypot(p.x - o.x, p.y - o.y) <= o.range) fcr = Math.max(fcr, (o.stats.aura && o.stats.aura.range) || 0);
       if (fcr) { range += fcr; notes.push('FCR'); }
     }
     return { range, base: def.range, notes };
@@ -474,7 +474,7 @@ DD.Game = class {
       if (!['gun', 'flak', 'missile', 'rail'].includes(t.stats.kind) || t.wrecked) continue;
       for (let k = 0; k < tiles.length; k++) {
         const p = tiles[k].pos;
-        if (Math.hypot(p.x - t.x, p.y - t.y) <= t.range) this.threat[k] += 3;
+        if (DD.M.hypot(p.x - t.x, p.y - t.y) <= t.range) this.threat[k] += 3;
       }
     }
   }
@@ -850,7 +850,7 @@ DD.Game = class {
     if (d.hitSlowUntil > this.time) slow = Math.max(slow, d.hitSlow);
     if (this.time < this.ewBurstUntil) slow = Math.max(slow, 0.4);
     for (const j of this.jammers) {
-      if (!j.supplied || Math.hypot(d.x - j.x, d.y - j.y) > j.range) continue;
+      if (!j.supplied || DD.M.hypot(d.x - j.x, d.y - j.y) > j.range) continue;
       const jam = j.stats.jam;
       let s = jam.slow;
       if (d.def.frame === 'fixed' && jam.fixedSlow) s += jam.fixedSlow;
@@ -865,9 +865,9 @@ DD.Game = class {
     let ev = d.def.evasion + (d.def.boss ? 0 : this.rm.evasionAdd), mul = 1;
     if (this.time < this.ewBurstUntil) mul = 0.5;
     for (const j of this.jammers) {
-      if (j.supplied && Math.hypot(d.x - j.x, d.y - j.y) <= j.range) mul = Math.min(mul, j.stats.jam.evMul);
+      if (j.supplied && DD.M.hypot(d.x - j.x, d.y - j.y) <= j.range) mul = Math.min(mul, j.stats.jam.evMul);
     }
-    if (ev > 0 && this.drones.some(o => o.type === 'watcher' && !o.dead && o !== d && Math.hypot(o.x - d.x, o.y - d.y) < 5 * this.U)) ev += 0.15;
+    if (ev > 0 && this.drones.some(o => o.type === 'watcher' && !o.dead && o !== d && DD.M.hypot(o.x - d.x, o.y - d.y) < 5 * this.U)) ev += 0.15;
     return ev * mul;
   }
 
@@ -1032,7 +1032,7 @@ DD.Game = class {
       for (const d of this.drones) {
         if (d.dead || d.def.boss || !jam.crashSizes.includes(d.def.size)) continue;
         if (jam.crashRotorOnly && d.def.frame !== 'rotor') continue;
-        if (Math.hypot(d.x - j.x, d.y - j.y) > j.range) continue;
+        if (DD.M.hypot(d.x - j.x, d.y - j.y) > j.range) continue;
         if (this.rng.random() < jam.crash * dt) {
           this.effects.push({ kind: 'ring', x: d.x, y: d.y, r: 12, life: 0.4, max: 0.4, color: j.def.color });
           this.killDrone(d, true, j);
@@ -1051,7 +1051,7 @@ DD.Game = class {
     // Flak clouds
     for (const c of this.clouds) {
       c.life -= dt;
-      for (const d of this.drones) if (!d.dead && (c.line ? DD.Towers.segDist(d, c) : Math.hypot(d.x - c.x, d.y - c.y)) <= c.r) this.damageDrone(d, c.dps * dt, c.from, false);
+      for (const d of this.drones) if (!d.dead && (c.line ? DD.Towers.segDist(d, c) : DD.M.hypot(d.x - c.x, d.y - c.y)) <= c.r) this.damageDrone(d, c.dps * dt, c.from, false);
     }
     this.clouds = this.clouds.filter(c => c.life > 0);
 
@@ -1060,7 +1060,7 @@ DD.Game = class {
       j.x += j.vx * dt; j.y += j.vy * dt;
       for (const d of this.drones) {
         if (d.dead || d.def.frame !== 'fixed' || j.hit.has(d.id)) continue;
-        if (Math.hypot(d.x - j.x, d.y - j.y) < 1.3 * this.U) {
+        if (DD.M.hypot(d.x - j.x, d.y - j.y) < 1.3 * this.U) {
           j.hit.add(d.id);
           this.effects.push({ kind: 'tracer', x1: j.x, y1: j.y, x2: d.x, y2: d.y, life: 0.15, max: 0.15, color: '#ffffff' });
           this.damageDrone(d, 200, null);

@@ -54,7 +54,7 @@ DD.Towers = (function () {
     return Math.max(0.03, Math.min(0.99, acc * (1 - ev * (1 - tracking))));
   }
 
-  function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+  function dist(a, b) { return DD.M.hypot(a.x - b.x, a.y - b.y); }
 
   // Drones this tower could shoot right now, best target first.
   function candidates(t, g, range, filter) {
@@ -120,13 +120,13 @@ DD.Towers = (function () {
     const D = DD.CONFIG.flakDispersion;
     const ang = g.rng.range(0, Math.PI * 2);
     const r = (hit ? g.rng.range(0, D.hit) : g.rng.range(D.missMin, D.missMax)) * U;
-    const bx = d.x + Math.cos(ang) * r, by = d.y + Math.sin(ang) * r;
+    const bx = d.x + DD.M.cos(ang) * r, by = d.y + DD.M.sin(ang) * r;
     const radius = s.splash * U;
     const c = rollCrit(t, g);
     if (g.effects.length < 500) g.effects.push({ kind: 'shell', x1: t.x, y1: t.y, x2: bx, y2: by, life: 0.12, max: 0.12, color: '#ffe2a8' });
     for (const o of g.drones) {
       if (o.dead) continue;
-      const dd = Math.hypot(o.x - bx, o.y - by);
+      const dd = DD.M.hypot(o.x - bx, o.y - by);
       if (dd > radius) continue;
       const falloff = 1 - (1 - DD.CONFIG.flakEdgeDamage) * (dd / Math.max(1, radius)); // full damage at the centre
       g.damageDrone(o, s.dmg * t.dmgBonus * damageMul(s, o) * falloff * (c ? c.mult : 1), t);
@@ -286,7 +286,7 @@ DD.Towers = (function () {
       p.target = d;
       if (!d) { p.dead = true; g.effects.push({ kind: 'burst', x: p.x, y: p.y, r: 6, life: 0.2, max: 0.2, color: '#888' }); return; }
     }
-    const dx = d.x - p.x, dy = d.y - p.y, dd = Math.hypot(dx, dy);
+    const dx = d.x - p.x, dy = d.y - p.y, dd = DD.M.hypot(dx, dy);
     p.trail.push([p.x, p.y]);
     if (p.trail.length > 8) p.trail.shift();
     if (dd <= p.speed * dt + 4) {
@@ -305,7 +305,7 @@ DD.Towers = (function () {
     }
     p.x += dx / dd * p.speed * dt;
     p.y += dy / dd * p.speed * dt;
-    p.angle = Math.atan2(dy, dx);
+    p.angle = DD.M.atan2(dy, dx);
   }
 
   // ---------- Longbow Railgun ----------
@@ -320,7 +320,7 @@ DD.Towers = (function () {
         if (!d) { t.charging = false; t.chargeT = 0; return; } // nothing left: hold the reload, try again next step
       }
       t.chargeT += dt;
-      t.railAim = Math.atan2(d.y - t.y, d.x - t.x);
+      t.railAim = DD.M.atan2(d.y - t.y, d.x - t.x);
       if (t.chargeT >= s.charge) {
         fireRail(t, d, g);
         t.charging = false; t.chargeT = 0; t.railTarget = null;
@@ -332,12 +332,12 @@ DD.Towers = (function () {
     if (t.cd > 0) return;
     t.cd = 0;
     const d = candidates(t, g, t.range)[0];
-    if (d) { t.charging = true; t.chargeT = 0; t.railTarget = d; t.railAim = Math.atan2(d.y - t.y, d.x - t.x); }
+    if (d) { t.charging = true; t.chargeT = 0; t.railTarget = d; t.railAim = DD.M.atan2(d.y - t.y, d.x - t.x); }
   }
 
   function fireRail(t, target, g) {
     const s = t.stats, R = s.rail, U = g.U;
-    const ang = Math.atan2(target.y - t.y, target.x - t.x), ux = Math.cos(ang), uy = Math.sin(ang);
+    const ang = DD.M.atan2(target.y - t.y, target.x - t.x), ux = DD.M.cos(ang), uy = DD.M.sin(ang);
     // How far the slug flies: full range, or (Horizon Line) on to the edge of the map
     let len = t.range;
     if (R.full) {
@@ -385,7 +385,7 @@ DD.Towers = (function () {
     if (!prey) return;
     t.sortiesUsed = (t.sortiesUsed || 0) + 1;
     t.launchCd = H.gap;
-    g.kites.push({ from: t, x: t.x, y: t.y, target: prey, fuel: H.endurance, cd: 0, homing: false, angle: Math.atan2(prey.y - t.y, prey.x - t.x), trail: [] });
+    g.kites.push({ from: t, x: t.x, y: t.y, target: prey, fuel: H.endurance, cd: 0, homing: false, angle: DD.M.atan2(prey.y - t.y, prey.x - t.x), trail: [] });
   }
 
   // Kites use their hangar's targeting mode, measured from the kite. They spread out: a drone another
@@ -437,13 +437,13 @@ DD.Towers = (function () {
           }
           k.cd = 1 / t.stats.rate;
         }
-        if (dd <= H.reach * U * 0.6) { k.angle = Math.atan2(d.y - k.y, d.x - k.x); return; } // close enough: hold position on it
+        if (dd <= H.reach * U * 0.6) { k.angle = DD.M.atan2(d.y - k.y, d.x - k.x); return; } // close enough: hold position on it
       }
     }
     if (k.homing) goal = t;
-    const dx = goal.x - k.x, dy = goal.y - k.y, dd = Math.hypot(dx, dy);
+    const dx = goal.x - k.x, dy = goal.y - k.y, dd = DD.M.hypot(dx, dy);
     if (k.homing && dd <= speed * dt + 2) { k.dead = true; return; } // landed
-    k.angle = Math.atan2(dy, dx);
+    k.angle = DD.M.atan2(dy, dx);
     const step = Math.min(dd, speed * dt);
     k.x += dx / (dd || 1) * step; k.y += dy / (dd || 1) * step;
   }
@@ -452,7 +452,7 @@ DD.Towers = (function () {
   function segDist(p, c) {
     const vx = c.x2 - c.x, vy = c.y2 - c.y, L2 = vx * vx + vy * vy || 1;
     const k = Math.max(0, Math.min(1, ((p.x - c.x) * vx + (p.y - c.y) * vy) / L2));
-    return Math.hypot(p.x - (c.x + vx * k), p.y - (c.y + vy * k));
+    return DD.M.hypot(p.x - (c.x + vx * k), p.y - (c.y + vy * k));
   }
 
   return { computeStats, updateTower, updateProjectile, updateKite, segDist, applyMods, isCombat };

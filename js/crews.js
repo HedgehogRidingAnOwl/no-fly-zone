@@ -62,7 +62,7 @@ DD.Crews = (function () {
   // Seconds a travelling crew still needs to reach its job
   function etaLeft(g, crew) {
     let px = 0, x = crew.x, y = crew.y;
-    for (const p of crew.path) { px += Math.hypot(p.x - x, p.y - y); x = p.x; y = p.y; }
+    for (const p of crew.path) { px += DD.M.hypot(p.x - x, p.y - y); x = p.x; y = p.y; }
     return px / (crew.post.stats.repair.speed * g.U);
   }
 
@@ -154,7 +154,7 @@ DD.Crews = (function () {
           if (other && other !== crew) { other.job = null; other.path = []; other.state = 'idle'; other.think = 0; } // we'll get there first
           crew.job = j; j.obj._crew = crew; crew.path = j.path; crew.state = 'travel';
         }
-        else if (Math.hypot(crew.x - p.x, crew.y - p.y) > 2) { // nothing to do: head home
+        else if (DD.M.hypot(crew.x - p.x, crew.y - p.y) > 2) { // nothing to do: head home
           const fl = flood(g, crew), a = access(g, fl, p.c, p.r);
           if (a) { crew.path = pathTo(g, fl, a.end, a.step ? p : null); crew.state = 'travel'; }
         }
@@ -163,7 +163,7 @@ DD.Crews = (function () {
       if (crew.state === 'travel') {
         let move = R.speed * g.U * dt;
         while (move > 0 && crew.path.length) {
-          const wp = crew.path[0], dx = wp.x - crew.x, dy = wp.y - crew.y, d = Math.hypot(dx, dy);
+          const wp = crew.path[0], dx = wp.x - crew.x, dy = wp.y - crew.y, d = DD.M.hypot(dx, dy);
           if (d <= move) { crew.x = wp.x; crew.y = wp.y; crew.path.shift(); move -= d; }
           else { crew.x += dx / d * move; crew.y += dy / d * move; move = 0; }
         }

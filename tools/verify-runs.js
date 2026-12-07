@@ -2,15 +2,17 @@
 /* Run checker: re-plays every uploaded No-Fly Zone run that is still pending, using the frozen game rules for the
    version it was recorded on (sim/v<N>.js), and writes back what the run really reached. Only checked runs appear on
    the daily leaderboard. Runs on a schedule in GitHub Actions (.github/workflows/verify-runs.yml), or by hand:
-     SUPABASE_URL=https://xyz.supabase.co SUPABASE_SERVICE_KEY=... node tools/verify-runs.js [--minutes 8] [--batch 25] [--dry]
+     SUPABASE_URL=https://xyz.supabase.co SUPABASE_SERVICE_KEY=... node tools/verify-runs.js [--minutes 8] [--batch 25] [--dry] [--recheck]
+   --recheck also re-checks runs that were rejected because their replay failed (after a checker fix).
    SUPABASE_SERVICE_KEY is the secret key (sb_secret_... or the legacy service_role key). It bypasses row-level
    security, so keep it in GitHub secrets only: never in config.js or anywhere on the website.
    Ported from Supply Line's checker; both games can share one Supabase project. */
 const fs=require('fs'),path=require('path');
 const {load}=require('./snapshot-sim.js');
+const {firefoxMath}=require('./firefox-math.js');
 const arg=(k,d)=>{const i=process.argv.indexOf('--'+k);return i>0?process.argv[i+1]:d;};
 const ROOT=path.join(__dirname,'..');
-const MINUTES=+arg('minutes',8),BATCH=Math.max(1,Math.min(100,+arg('batch',25))),DRY=process.argv.includes('--dry');
+const MINUTES=+arg('minutes',8),BATCH=Math.max(1,Math.min(100,+arg('batch',25))),DRY=process.argv.includes('--dry'),RECHECK=process.argv.includes('--recheck');
 class Setup extends Error{} // a setup problem with a plain explanation
 
 // secrets pasted into GitHub often pick up spaces, quotes or a line break; the URL is sometimes the dashboard link or ends in /rest/v1
@@ -28,8 +30,11 @@ function keyProblem(k){
 const BASE=readUrl(process.env.SUPABASE_URL),KEY=clean(process.env.SUPABASE_SERVICE_KEY);
 
 const sims={};
-function loadSim(v){if(!/^[0-9]{1,6}$/.test(String(v)))return null;if(v in sims)return sims[v];
-  const f=path.join(ROOT,'sim','v'+v+'.js');sims[v]=fs.existsSync(f)?load(fs.readFileSync(f,'utf8'),'sim-v'+v):null;return sims[v];}
+// firefox: load the rules with Firefox's Math.hypot (versions before 13 used it directly; see tools/firefox-math.js)
+function loadSim(v,firefox){if(!/^[0-9]{1,6}$/.test(String(v)))return null;const key=v+(firefox?'f':'');if(key in sims)return sims[key];
+  const f=path.join(ROOT,'sim','v'+v+'.js');sims[key]=fs.existsSync(f)?load(fs.readFileSync(f,'utf8'),'sim-v'+v,firefox?firefoxMath:Math):null;return sims[key];}
+const FIREFOX_BEFORE=13; // from this SIM_VERSION on the rules use browser-independent math (DD.M)
+function replay(DD,rec){try{return DD.Replay.run(rec);}catch(e){return{error:'crashed: '+(e&&e.message||e)};}}
 function checkRow(r){ // returns {ok, wave, kills, reason}
   const no=reason=>({ok:false,reason});
   const DD=loadSim(r.sim_version);if(!DD)return no('unknown game version '+r.sim_version);
@@ -40,7 +45,9 @@ function checkRow(r){ // returns {ok, wave, kills, reason}
     if(rec.daily!==day)return no('replay is not marked as the daily for '+day);
     if(DD.dailySeed(day)!==+r.seed)return no('not the daily seed for '+day);
     const hrs=(new Date(r.created_at)-new Date(day+'T00:00:00Z'))/3.6e6;if(!(hrs>-36&&hrs<60))return no('uploaded outside the daily window');}
-  const res=DD.Replay.run(rec);
+  let res=replay(DD,rec);
+  // A run played in Firefox on an older version drifts from Node's math: try Firefox's before rejecting it.
+  if((res.error||res.wave!==r.claimed_wave)&&+r.sim_version<FIREFOX_BEFORE){const alt=replay(loadSim(r.sim_version,true),rec);if(!alt.error&&alt.wave===r.claimed_wave)res=alt;}
   if(res.error)return no('replay failed: '+res.error);
   if(!res.over)return no('the replay does not end the run');
   if(res.wave!==r.claimed_wave)return no('claimed wave '+r.claimed_wave+' but the replay reaches wave '+res.wave);
@@ -69,8 +76,9 @@ async function main(){
   const kp=keyProblem(KEY);if(kp)fail(kp);
   console.log('Checking No-Fly Zone runs for '+BASE+(DRY?' (dry run: nothing is written)':''));
   const end=Date.now()+MINUTES*60000,seen=new Set();let n=0,good=0;
-  while(Date.now()<end){
-    const rows=await api('GET','/rest/v1/nfz_runs?status=eq.pending&select=id,user_id,sim_version,seed,daily,claimed_wave,replay,created_at&order=created_at.asc&limit='+BATCH);
+  const queries=['status=eq.pending'];if(RECHECK)queries.unshift(...['replay failed*','claimed wave*'].map(r=>'status=eq.rejected&reason=like.'+encodeURIComponent(r)));
+  for(const q of queries)while(Date.now()<end){
+    const rows=await api('GET','/rest/v1/nfz_runs?'+q+'&select=id,user_id,sim_version,seed,daily,claimed_wave,replay,created_at&order=created_at.asc&limit='+BATCH);
     const todo=rows.filter(r=>!seen.has(r.id));if(!todo.length)break;
     for(const r of todo){if(Date.now()>end)break;seen.add(r.id);const t0=Date.now();let res;
       try{res=checkRow(r);}catch(e){res={ok:false,reason:'checker error: '+(e&&e.message||e)};}
