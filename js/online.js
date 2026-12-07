@@ -10,6 +10,7 @@ DD.Online = {
   LIB: 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js',
   PROVIDERS: { 'custom:discord': 'Discord', discord: 'Discord', github: 'GitHub', google: 'Google' },
   UNSENT: 'nfz-unsent',
+  SAVE: 'nfz-save', LAST_USER: 'nfz-last-user', // device copy of the auto-save, and who it belongs to (for offline play)
 
   get on() { return !!this.cfg; },
   esc(s) { return String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])); },
@@ -18,7 +19,7 @@ DD.Online = {
   ui() { return DD.app && DD.app.ui; },
   toast(t) { const u = this.ui(); if (u) u.toast(t); },
   lsGet(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
-  lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage blocked: fine */ } },
+  lsSet(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage blocked: fine */ } },
 
   async init() {
     const c = window.NFZ_CONFIG;
@@ -36,12 +37,14 @@ DD.Online = {
       const { data } = await this.sb.auth.getSession();
       await this.setUser(data && data.session ? data.session.user : null);
       this.sb.auth.onAuthStateChange((ev, session) => { this.setUser(session ? session.user : null); });
+      window.addEventListener('online', () => { if (this.user) { this.loadSave(); this.sendUnsent(); } });
       this.ready = true;
       // tidy the sign-in code out of the address bar
       if (/[?&](code|error)=/.test(location.search)) try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) { /* fine */ }
     } catch (e) {
       console.warn('No-Fly Zone online features unavailable:', e);
       this.sb = null; this.failed = true;
+      if (!this.user) this.save = this.deviceSave(); // offline: the copy on this device can still be continued
     }
     this.redraw();
   },
@@ -57,14 +60,15 @@ DD.Online = {
   async setUser(u) {
     const was = this.user && this.user.id;
     this.user = u || null;
-    if ((u && u.id) === was) return;
+    if ((u && u.id) === was) { if (!u) { this.save = this.deviceSave(); this.redraw(); } return; }
     this.profile = null;
     if (u) {
+      this.lsSet(this.LAST_USER, u.id);
       try { const { data } = await this.sb.from('profiles').select('display_name').eq('id', u.id).single(); this.profile = data || null; } catch (e) { /* fine */ }
       if (this.defaultName(this.name())) this.toast(`Signed in as ${this.name()}. Pick your leaderboard name under Leaderboard.`);
       this.sendUnsent();
       this.loadSave();
-    } else this.save = null;
+    } else this.save = this.deviceSave(); // offline with an expired sign-in still finds the save on this device
     this.redraw();
   },
 
@@ -90,6 +94,7 @@ DD.Online = {
     return null;
   },
   async signOut() {
+    this.lsSet(this.LAST_USER, null);
     if (this.sb) await this.sb.auth.signOut();
     await this.setUser(null);
     this.toast('Signed out.');
@@ -141,32 +146,64 @@ DD.Online = {
     }
   },
   // ---------- auto-save (signed-in players): after every wave, the run's action log goes to nfz_saves ----------
+  // Every save is also kept on this device (localStorage, with its time). Offline, play carries on from that copy;
+  // back online, whichever copy is newer wins: a newer device copy overwrites the database one, and the other way round.
+  owner() { return (this.user && this.user.id) || this.lsGet(this.LAST_USER, null); },
+  deviceRow() { const r = this.lsGet(this.SAVE, null); return r && r.user_id && r.user_id === this.owner() ? r : null; },
+  deviceSave() { const r = this.deviceRow(); return r && !r.cleared ? r : null; },
+  markSynced(stamp) { const r = this.lsGet(this.SAVE, null); if (r && r.updated_at === stamp) this.lsSet(this.SAVE, r.cleared ? null : { ...r, synced: true }); },
+  dbRow(r) { const { synced, cleared, ...row } = r; return row; },
   async loadSave() {
+    const local = this.deviceRow();
+    let remote;
     try {
       const { data, error } = await this.sb.from('nfz_saves').select('sim_version,seed,daily,wave,replay,updated_at').eq('user_id', this.user.id).maybeSingle();
       if (error) throw error;
-      this.save = data || null;
-    } catch (e) { console.warn('Could not load your saved run:', e); this.save = null; }
+      remote = data || null;
+    } catch (e) { // offline or the database is down: use the device copy
+      console.warn('Could not load your saved run, using the copy on this device:', e);
+      this.save = this.deviceSave(); this.redraw(); return;
+    }
+    const lt = local ? Date.parse(local.updated_at) || 0 : 0, rt = remote ? Date.parse(remote.updated_at) || 0 : 0;
+    if (local && !local.synced && lt > rt) { // saved (or finished) on this device while offline, after the database copy
+      const q = local.cleared ? this.sb.from('nfz_saves').delete().eq('user_id', this.user.id)
+        : this.sb.from('nfz_saves').upsert(this.dbRow(local), { onConflict: 'user_id' });
+      q.then(({ error }) => { if (!error) this.markSynced(local.updated_at); else console.warn('Save sync failed:', error); });
+      this.save = local.cleared ? null : local;
+    } else { // the database copy is newer (or the same): keep a copy of it here
+      this.save = remote ? { ...remote, user_id: this.user.id } : null;
+      this.lsSet(this.SAVE, remote ? { ...this.save, synced: true } : null);
+    }
     this.redraw();
   },
-  // Called on every UI refresh: saves once each time a wave ends.
+  // Called from the frame loop: saves once each time a wave ends.
   maybeSave(g) {
-    if (!this.sb || !this.user || g.restoring || g.wave === 0 || g.phase === 'wave' || g.phase === 'over' || g.savedWave === g.wave) return;
+    const owner = this.on && this.owner();
+    if (!owner || g.restoring || g.wave === 0 || g.phase === 'wave' || g.phase === 'over' || g.savedWave === g.wave) return;
     g.savedWave = g.wave;
-    const row = { user_id: this.user.id, sim_version: DD.SIM_VERSION, seed: g.seed, daily: g.daily || null, wave: g.wave,
+    const row = { user_id: owner, sim_version: DD.SIM_VERSION, seed: g.seed, daily: g.daily || null, wave: g.wave,
       replay: DD.Replay.export(g), updated_at: new Date().toISOString() };
     this.save = row;
-    this.sb.from('nfz_saves').upsert(row, { onConflict: 'user_id' }).then(({ error }) => { if (error) console.warn('Auto-save failed:', error); });
+    this.lsSet(this.SAVE, { ...row, synced: false });
+    const offline = () => { if (!this.offlineNote) { this.offlineNote = true; this.toast('No connection: your run is saved on this device and syncs when you are back online.'); } };
+    if (!this.sb || !this.user || navigator.onLine === false) { offline(); return; }
+    this.sb.from('nfz_saves').upsert(row, { onConflict: 'user_id' }).then(({ error }) => {
+      if (error) { console.warn('Auto-save failed, kept on this device:', error); offline(); } else this.markSynced(row.updated_at);
+    }, () => offline());
   },
   clearSave(g) {
-    if (!this.sb || !this.user || !this.save || g.restoring || +this.save.seed !== g.seed) return;
+    const owner = this.on && this.owner();
+    if (!owner || !this.save || g.restoring || +this.save.seed !== g.seed) return;
     this.save = null;
-    this.sb.from('nfz_saves').delete().eq('user_id', this.user.id).then(({ error }) => { if (error) console.warn(error); });
+    const stamp = new Date().toISOString();
+    this.lsSet(this.SAVE, { user_id: owner, cleared: true, updated_at: stamp, synced: false }); // so an older database copy doesn't come back
+    if (!this.sb || !this.user) return;
+    this.sb.from('nfz_saves').delete().eq('user_id', this.user.id).then(({ error }) => { if (error) console.warn(error); else this.markSynced(stamp); }, () => {});
   },
   resumeHTML() { return this.on ? `<div id="startResume">${this.resumeInner()}</div>` : ''; },
   resumeInner() {
     const s = this.save;
-    if (!s || !this.user) return '';
+    if (!s || !this.owner()) return '';
     const when = new Date(s.updated_at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     if (s.sim_version !== DD.SIM_VERSION) return `<p class="muted small">Your saved run (wave ${s.wave}) is from an older version of the game and can't be continued.</p>`;
     return `<button class="start-opt primary" data-act="resume"><b>Continue your run</b><span>Wave ${s.wave} · ${s.daily ? 'daily ' + s.daily : 'seed ' + s.seed} · saved ${when}</span></button>`;
