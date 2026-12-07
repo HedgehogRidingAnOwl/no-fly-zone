@@ -107,7 +107,7 @@ DD.UI = class {
       if (v.s > 1.05) this.zoomAt(v.bw / 2, v.bh / 2, 1);
       else this.zoomAt(v.bw / 2, v.bh / 2, v.fill);
     });
-    new ResizeObserver(() => this.layoutView(false)).observe(board);
+    new ResizeObserver(() => { this.layoutView(false); this.app.render.applyRes(false); }).observe(board);
     cv.addEventListener('contextmenu', (ev) => { ev.preventDefault(); this.setTool(null); });
 
     document.addEventListener('keydown', (ev) => {

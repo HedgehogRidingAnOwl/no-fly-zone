@@ -9,11 +9,29 @@ DD.Render = class {
 
   setGame(g) {
     this.g = g;
-    // Zoomed-in phones (portrait) draw at a higher resolution so hexes stay sharp
-    this.dpr = Math.min(this.zoomRes > 1 ? 3 : 2, (window.devicePixelRatio || 1) * (this.zoomRes || 1));
-    this.canvas.width = Math.round(g.width * this.dpr);
+    this.applyRes(true);
+  }
+
+  // Backing-store resolution = how many device pixels one map unit covers on screen.
+  // The canvas is CSS-stretched to fit the window (often 1.5x+ on desktop), so devicePixelRatio
+  // alone leaves it soft. Zoomed-in phones (portrait) multiply in their zoom so hexes stay sharp.
+  targetDpr() {
+    const g = this.g, cw = this.canvas.clientWidth;
+    const css = cw > 0 ? cw / g.width : 1;
+    let d = css * (window.devicePixelRatio || 1) * (this.zoomRes || 1);
+    const cap = Math.min(3, Math.sqrt(9e6 / (g.width * g.height))); // cap total pixels (~9 MP) for phones and huge screens
+    return Math.max(1, Math.min(d, cap));
+  }
+
+  applyRes(force) {
+    if (!this.g) return;
+    const d = this.targetDpr();
+    if (!force && this.dpr && Math.abs(d / this.dpr - 1) < 0.01) return; // ignore sub-pixel jitter
+    const g = this.g;
+    this.dpr = d;
+    this.canvas.width = Math.round(g.width * d);
     this.canvas.style.setProperty('--ar', g.width / g.height); // lets CSS fit the map to the window on wide screens
-    this.canvas.height = Math.round(g.height * this.dpr);
+    this.canvas.height = Math.round(g.height * d);
     this.terrain = this.buildTerrain();
   }
 
@@ -21,7 +39,7 @@ DD.Render = class {
     z = Math.round(z * 4) / 4;
     if (this.zoomRes === z) return;
     this.zoomRes = z;
-    if (this.g) this.setGame(this.g);
+    this.applyRes(false);
   }
 
   hexPath(ctx, x, y, size) {
@@ -334,8 +352,22 @@ DD.Render = class {
     const img = this.towerIconImage(t.type, key, t.def.color, withBadge && key !== '-');
     if (!img || !img.complete || !img.naturalWidth) return false;
     const size = DD.TOWER_ICON_SIZE;
-    ctx.drawImage(img, x - size / 2, y - size / 2, size, size);
+    ctx.drawImage(this.towerIconRaster(img, size), x - size / 2, y - size / 2, size, size);
     return true;
+  }
+
+  // Pre-rasterize each SVG once at exactly the on-screen pixel size, so icons are crisp
+  // (no blurry downscale from the 128px source) and cheap to draw every frame.
+  towerIconRaster(img, size) {
+    const px = Math.ceil(size * this.dpr);
+    if (img._raster && img._raster.width === px) return img._raster;
+    const c = document.createElement('canvas');
+    c.width = c.height = px;
+    const cx = c.getContext('2d');
+    cx.imageSmoothingQuality = 'high';
+    cx.drawImage(img, 0, 0, px, px);
+    img._raster = c;
+    return c;
   }
 
   towerIconImage(type, key, color, withBadge) {
@@ -346,8 +378,8 @@ DD.Render = class {
     const parts = DD.TOWER_ICONS[type] && DD.TOWER_ICONS[type][key];
     if (!parts) return null;
     const inner = (parts[0] + (withBadge ? parts[1] : '')).replace(/@C/g, color);
-    // 128px intrinsic size keeps the art sharp up to the 3x zoomed resolution
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="-50 -50 100 100">${inner}</svg>`;
+    // 256px intrinsic size; towerIconRaster redraws it at the exact on-screen size
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="-50 -50 100 100">${inner}</svg>`;
     img = new Image();
     img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
     cache.set(id, img);
