@@ -119,6 +119,7 @@ DD.UI = class {
       else if (ev.key === 'Escape') { this.setTool(null); this.select(null); this.inspect(null); }
       else if (ev.key === ' ') { ev.preventDefault(); this.launch(); }
       else if (ev.key === 'p' || ev.key === 'P') this.app.setSpeed(this.app.speed === 0 ? 1 : 0);
+      else if ((ev.key === 'o' || ev.key === 'O') && DD.Fx) DD.Fx.cycleOverlay();
       else if ((ev.key === 't' || ev.key === 'T') && this.state.selected && ['gun', 'flak', 'missile'].includes(this.state.selected.stats.kind)) {
         const keys = Object.keys(DD.PRIORITIES), t = this.state.selected;
         this.g.setPriority(t, keys[(keys.indexOf(t.priority || 'auto') + 1) % keys.length]);
@@ -203,6 +204,8 @@ DD.UI = class {
       case 'confirmbuild': { const p = this.state.pending; if (p) { this.click(p.c, p.r, false); return; } break; }
       case 'cancelbuild': this.setPending(null); break;
       case 'manual': this.showManual(arg); break;
+      case 'settings': this.showManual('settings'); break;
+      case 'overlay': if (DD.Fx) DD.Fx.cycleOverlay(); break;
       case 'depot': err = g.upgradeDepot(this.state.selectedSite); break;
       default: if (DD.Online) err = DD.Online.action(act, arg); // sign-in and leaderboard buttons
     }
@@ -911,7 +914,7 @@ DD.UI = class {
   // ---------- Field Manual (how to play) ----------
   // Built from the same data the game uses, so it never goes out of date.
   showManual(tab = 'basics') {
-    const tabs = { basics: 'Basics', supply: 'Roads & supply', towers: 'Towers', drones: 'Drones', run: 'Run choices', supports: 'Supports & tough calls', controls: 'Controls' };
+    const tabs = { basics: 'Basics', supply: 'Roads & supply', towers: 'Towers', drones: 'Drones', run: 'Run choices', supports: 'Supports & tough calls', controls: 'Controls', settings: 'Settings' };
     const nav = Object.entries(tabs).map(([k, v]) => `<button class="${k === tab ? 'on' : ''}" data-act="manual" data-arg="${k}">${v}</button>`).join('');
     const body = this['manual_' + tab]();
     const first = !this.started;
@@ -1065,10 +1068,12 @@ DD.UI = class {
       <div class="scroll"><table><thead><tr><th>Escalation</th><th>Effect</th></tr></thead><tbody>${thr}</tbody></table></div>`;
   }
 
+  manual_settings() { return DD.Fx ? DD.Fx.settingsHTML() : ''; }
+
   manual_controls() {
     const keys = [
       ['1 to 9', 'Pick a tower to place'], ['R', 'Road tool (click or drag to paint)'], ['X', 'Remove road tool'],
-      ['Space', 'Launch the next wave'], ['T', 'Cycle the selected tower\'s targeting mode'], ['P', 'Pause or resume'], ['Esc / right-click', 'Cancel the current tool'],
+      ['Space', 'Launch the next wave'], ['T', 'Cycle the selected tower\'s targeting mode'], ['P', 'Pause or resume'], ['O', 'Map overlay: supply, tower coverage, off'], ['Esc / right-click', 'Cancel the current tool'],
       ['Click a tower', 'Stats, upgrades, sell'], ['Hover anything on the map', 'Info popup (tap on touch screens)'], ['Click a site', 'Status, Supply Depot upgrades'], 
     ];
     return `<div class="scroll"><table><tbody>${keys.map(([k, v]) => `<tr><td><kbd>${k}</kbd></td><td>${v}</td></tr>`).join('')}</tbody></table></div>

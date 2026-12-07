@@ -426,3 +426,46 @@ h2 { font: 600 13px/1 'Chakra Petch', system-ui, sans-serif; letter-spacing: .02
   .modal-wrap { padding: 10px; }
   .modal { padding: 16px; max-height: calc(100% - 20px); }
 }
+
+/* ---------- fx.js: map overlay button, kill feed, settings ---------- */
+.map-layer {
+  position: absolute; left: 8px; top: 8px; z-index: 3; display: flex; align-items: center; gap: 5px;
+  padding: 3px 8px; min-height: 26px; border-radius: 7px; font-size: 11px; letter-spacing: .02em;
+  background: rgba(16, 24, 20, .72); border: 1px solid var(--line); color: var(--quiet); opacity: .75;
+}
+.map-layer:hover { opacity: 1; color: var(--ink); }
+.map-layer.on { opacity: 1; color: var(--accent); border-color: rgba(125, 255, 154, .45); }
+.map-layer .ml-ico { font-size: 12px; line-height: 1; }
+.killfeed {
+  position: absolute; right: 8px; top: 8px; z-index: 3; pointer-events: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px;
+  font-size: 11px; color: var(--quiet); max-width: 46%;
+}
+.killfeed > div { background: rgba(7, 11, 9, .62); padding: 1px 7px; border-radius: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; animation: kf-in .18s ease-out; }
+.killfeed b { font-weight: 600; color: var(--ink); }
+.killfeed .kf-arrow { opacity: .55; }
+.killfeed .kf-n { color: var(--warn); font-weight: 600; }
+.killfeed .kf-boss { color: var(--warn); }
+.killfeed .kf-loss { border-left: 2px solid var(--bad); }
+.killfeed b.kf-bad { color: var(--bad); }
+.killfeed b.kf-warn { color: var(--warn); }
+@keyframes kf-in { from { opacity: 0; transform: translateX(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .killfeed > div { animation: none; } }
+.set-btn { font-size: 15px; }
+.settings h3 { margin: 14px 0 6px; }
+.settings h3:first-child { margin-top: 0; }
+.set-row { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+.set-row > span { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.set-row small { color: var(--quiet); font-size: 12px; }
+.set-row input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
+.set-vol input[type=range] { flex: 2; accent-color: var(--accent); min-width: 0; }
+.set-vol output { width: 40px; text-align: right; color: var(--quiet); font-variant-numeric: tabular-nums; }
+.set-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 10px; }
+.set-chip input { position: absolute; opacity: 0; pointer-events: none; }
+.set-chip span { display: inline-block; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; cursor: pointer; font-size: 13px; }
+.set-chip input:checked + span { border-color: var(--accent); color: var(--accent); background: rgba(125, 255, 154, .08); }
+.set-chip input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (orientation: portrait) and (max-width: 600px) {
+  .set-btn { display: none; } /* phones in portrait: Settings is a tab in the ? manual */
+  .killfeed { top: 6px; right: 6px; font-size: 10px; }
+  .map-layer { top: 6px; left: 6px; }
+}

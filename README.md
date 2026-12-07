@@ -58,6 +58,7 @@ Players can sign in with Discord (it only shares an account ID) and post their d
 | `js/online.js` | Discord sign-in, run uploads and the daily leaderboard (dormant without `config.js`) |
 | `js/render.js` | Drawing on the canvas |
 | `js/ui.js` | Panels, buttons, mouse and keyboard |
+| `js/fx.js` | Settings, map overlays, damage numbers, kill feed and synthesized sound effects. Only watches the game, so it never affects runs or replays |
 | `js/main.js` | Starts the fixed-timestep game loop |
 | `tools/build_single.py` | Bundles everything into one HTML file (optional) |
 | `tools/verify-runs.js` | The run checker GitHub Actions runs every 10 minutes |

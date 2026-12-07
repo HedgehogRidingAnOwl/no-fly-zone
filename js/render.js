@@ -103,6 +103,7 @@ DD.Render = class {
     }
     this.drawRoads(ctx, ui);
     this.drawJammerAuras(ctx);
+    if (DD.Fx) DD.Fx.drawOverlay(this, ctx); // optional supply / coverage overlay
     this.drawSites(ctx);
     this.drawClouds(ctx);
     this.drawTowers(ctx, ui);
@@ -110,6 +111,7 @@ DD.Render = class {
     this.drawDrones(ctx);
     this.drawProjectiles(ctx);
     this.drawEffects(ctx);
+    if (DD.Fx) DD.Fx.drawFloaters(ctx); // damage numbers
     this.drawHover(ctx, ui);
   }
 
