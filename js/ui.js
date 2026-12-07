@@ -8,6 +8,8 @@ DD.UI = class {
     this.$ = (id) => document.getElementById(id);
     this.canvas = this.$('board');
     this.lastPanel = '';
+    // Phones held sideways get the rail layout (see "Phone, landscape" in style.css)
+    this.compactMQ = window.matchMedia('(orientation: landscape) and (max-height: 520px)');
     this.bindInput();
   }
 
@@ -40,7 +42,8 @@ DD.UI = class {
       if (ev.pointerType === 'mouse') this.hoverInspect(h);
     });
     cv.addEventListener('pointerup', () => { painting = false; });
-    cv.addEventListener('pointerleave', () => { this.state.hover = null; painting = false; if (this.pointer === 'mouse') this.inspect(null); });
+    // A touch lifts off the map right after a tap: keep the build preview showing until it's confirmed
+    cv.addEventListener('pointerleave', () => { this.state.hover = this.state.pending ? { ...this.state.pending } : null; painting = false; if (this.pointer === 'mouse') this.inspect(null); });
     cv.addEventListener('contextmenu', (ev) => { ev.preventDefault(); this.setTool(null); });
 
     document.addEventListener('keydown', (ev) => {
@@ -89,6 +92,14 @@ DD.UI = class {
       this.refresh(true);
     });
     this.$('helpBtn').addEventListener('click', () => this.showManual('basics'));
+    // Phone rail tabs: Build / Support / Intel / Log (hidden on bigger screens, where every card shows)
+    this.$('railTabs').addEventListener('click', (ev) => {
+      const b = ev.target.closest('button');
+      if (!b) return;
+      this.$('panel').dataset.pane = b.dataset.pane;
+      for (const x of this.$('railTabs').children) x.classList.toggle('on', x === b);
+    });
+    try { if (localStorage.getItem('nfz-rotatehint') === '0') document.body.classList.add('no-rotate-hint'); } catch (e) { /* fine */ }
     this.$('speed').addEventListener('click', (ev) => {
       const b = ev.target.closest('button');
       if (b) this.app.setSpeed(+b.dataset.speed);
@@ -125,6 +136,10 @@ DD.UI = class {
       case 'conscript': err = g.conscript(this.state.selectedSite); break;
       case 'dismantle': err = g.dismantle(this.state.selectedSite); break;
       case 'uninspect': this.inspect(null); break;
+      case 'deselect': this.state.selected = null; this.state.selectedSite = null; this.inspect(null); break;
+      case 'confirmbuild': { const p = this.state.pending; if (p) { this.click(p.c, p.r, false); return; } break; }
+      case 'cancelbuild': this.setPending(null); break;
+      case 'hiderotate': document.body.classList.add('no-rotate-hint'); try { localStorage.setItem('nfz-rotatehint', '0'); } catch (e) { /* fine */ } break;
       case 'manual': this.showManual(arg); break;
       case 'depot': err = g.upgradeDepot(this.state.selectedSite); break;
       default: if (DD.Online) err = DD.Online.action(act, arg); // sign-in and leaderboard buttons
@@ -184,8 +199,35 @@ DD.UI = class {
     this.refresh(true);
   }
 
+  get compact() { return this.compactMQ.matches; }
+
+  // Touch building is two steps: the first tap previews the tower (ghost + range), then tap ✓ or the same hex again.
+  setPending(p) {
+    this.state.pending = p;
+    if (p) this.state.hover = { ...p };
+    this.updateHover();
+    this.renderConfirm();
+  }
+
+  renderConfirm() {
+    const el = this.$('confirm'), p = this.state.pending, tool = this.state.tool, g = this.g;
+    if (!p || !tool || !tool.startsWith('tower:') || g.phase === 'over') { el.hidden = true; return; }
+    const k = tool.slice(6), def = DD.TOWERS[k];
+    const free = k === 'warden' && g.mods.freeWardens > 0;
+    const html = `<span class="cf-name"><i style="background:${def.color}"></i>${def.name} · ${free ? 'FREE' : g.towerCost(k)}</span>
+      <button class="cf-no" data-act="cancelbuild" aria-label="Cancel">✕</button><button class="cf-yes" data-act="confirmbuild" aria-label="Build here">✓</button>`;
+    if (el._last !== html) { el.innerHTML = html; el._last = html; }
+    el.hidden = false;
+    const c = DD.Hex.center(p.c, p.r), cv = this.canvas, bw = cv.clientWidth, bh = cv.clientHeight;
+    const x = c.x * bw / g.width + cv.offsetLeft, y = c.y * bh / g.height + cv.offsetTop;
+    const w = el.offsetWidth, h = el.offsetHeight, R = DD.Hex.size * bh / g.height;
+    el.style.left = Math.max(cv.offsetLeft + 4, Math.min(cv.offsetLeft + bw - w - 4, x - w / 2)) + 'px';
+    el.style.top = (y - R - h - 6 < cv.offsetTop + 4 ? y + R + 6 : y - R - h - 6) + 'px';
+  }
+
   setTool(tool) {
     this.state.tool = tool;
+    this.state.pending = null;
     this.updateHover();
     this.refresh(true);
   }
@@ -226,7 +268,8 @@ DD.UI = class {
       if (!mouse) {
         const same = this.state.inspect && this.state.inspect.c === c && this.state.inspect.r === r;
         if (same) { this.inspect(null); return; } // tap again to close
-        this.inspect({ kind: 'tile', c, r });
+        // Phones sideways: towers and sites open the side sheet instead, so skip the popup over the map
+        if (!(this.compact && (tile.tower || tile.site || tile.hq))) this.inspect({ kind: 'tile', c, r });
       }
       if (tile.tower) { this.select(tile.tower); return; }
       this.state.selected = null;
@@ -236,7 +279,16 @@ DD.UI = class {
     }
     this.inspect(null);
     if (tool.startsWith('tower:')) {
+      const p = this.state.pending;
+      if (!mouse && !dragging && (!p || p.c !== c || p.r !== r)) {
+        err = g.canBuildTower(tool.slice(6), c, r);
+        this.setPending(err && err !== 'Not enough funds' ? null : { c, r });
+        if (err) this.toast(err);
+        this.refresh(true);
+        return;
+      }
       err = g.buildTower(tool.slice(6), c, r);
+      this.setPending(null);
     } else if (tool === 'road') {
       const t = g.tile(c, r);
       if (dragging && t.road) return;
@@ -296,6 +348,7 @@ DD.UI = class {
     this.renderLog();
     this.renderModalState();
     this.renderInspect();
+    this.renderConfirm();
     this.handsOff();
   }
 
@@ -350,8 +403,9 @@ DD.UI = class {
     const cv = this.canvas, bw = cv.clientWidth, bh = cv.clientHeight;
     const x = p.x * bw / g.width, y = p.y * bh / g.height;
     const w = el.offsetWidth, h = el.offsetHeight;
-    el.style.left = Math.max(6, Math.min(bw - w - 6, x - w / 2)) + 'px';
-    el.style.top = (y > bh / 2 ? Math.max(6, y - h - 22) : Math.min(bh - h - 6, y + 22)) + 'px';
+    const ox = cv.offsetLeft, oy = cv.offsetTop; // the canvas can be centred inside the board
+    el.style.left = ox + Math.max(6, Math.min(bw - w - 6, x - w / 2)) + 'px';
+    el.style.top = oy + (y > bh / 2 ? Math.max(6, y - h - 22) : Math.min(bh - h - 6, y + 22)) + 'px';
   }
 
   tileInfo(t) {
@@ -437,8 +491,8 @@ DD.UI = class {
       <div class="stat"><b>${g.wave}</b><span>Wave</span></div>
       <div class="stat"><b>${Math.floor(g.funds)}</b><span>Funds</span></div>
       <div class="stat ${used >= cap ? 'bad' : ''}"><b>${used}/${cap}</b><span>Supply</span></div>
-      <div class="stat ${alive <= 1 ? 'bad' : ''}"><b>${alive}/${civs.length}</b><span>Civilian sites</span></div>
-      <div class="stat"><b>${g.kills}</b><span>Kills</span></div>${g.mods.night && g.phase === 'wave' ? '<div class="stat bad" title="Night wave: every tower -20% accuracy, bounties x2"><b>Night</b><span>-20% acc</span></div>' : ''}`);
+      <div class="stat ${alive <= 1 ? 'bad' : ''}"><b>${alive}/${civs.length}</b><span>Civilian sites</span><span class="short">Civ</span></div>
+      <div class="stat kills"><b>${g.kills}</b><span>Kills</span></div>${g.mods.night && g.phase === 'wave' ? '<div class="stat bad" title="Night wave: every tower -20% accuracy, bounties x2"><b>Night</b><span>-20% acc</span></div>' : ''}`);
     const btn = this.$('launchBtn');
     if (g.phase === 'build') {
       btn.disabled = false;
@@ -470,24 +524,31 @@ DD.UI = class {
   }
 
   renderSelection() {
+    const html = this.selectionHTML(), s = this.state;
+    const open = !!(s.selected || s.selectedSite) && !s.tool;
+    document.body.classList.toggle('sel-open', open);
+    this.setHTML('selCard', (open ? '<button class="sheet-x" data-act="deselect" aria-label="Close">✕</button>' : '') + html);
+  }
+
+  selectionHTML() {
     const g = this.g, t = this.state.selected;
     if (t && t.dead) this.state.selected = null;
-    if (this.state.selected) return this.setHTML('selCard', this.towerPanel(this.state.selected));
+    if (this.state.selected) return this.towerPanel(this.state.selected);
     const s = this.state.selectedSite;
     if (s === 'hq') {
-      return this.setHTML('selCard', `<div class="sel-head"><h3>HQ</h3></div><p class="hint">Your supply source. Roads that connect back here carry supply to towers and sites. Drones don't target it.</p>
-        <p class="hint" style="margin-top:6px">Supply ${g.supplyUsed()}/${g.supplyCap()}. To raise the cap, place <b>Field Depots</b> (Build panel) next to a connected road, or connect and upgrade the map's Supply Depot.</p>`);
+      return `<div class="sel-head"><h3>HQ</h3></div><p class="hint">Your supply source. Roads that connect back here carry supply to towers and sites. Drones don't target it.</p>
+        <p class="hint" style="margin-top:6px">Supply ${g.supplyUsed()}/${g.supplyCap()}. To raise the cap, place <b>Field Depots</b> (Build panel) next to a connected road, or connect and upgrade the map's Supply Depot.</p>`;
     }
     if (s) {
       const def = DD.SITES[s.type];
       const status = s.kind === 'civ'
         ? (s.destroyed ? '<span class="bad-txt">Destroyed</span>' : `HP ${Math.ceil(s.hp)}/${s.maxHp}`)
         : (s.disabled ? '<span class="bad-txt">Disabled: use Engineers</span>' : s.offlineWaves > 0 ? `<span class="warn-txt">Offline for ${s.offlineWaves} more wave(s)</span>` : s.connected ? `HP ${Math.ceil(s.hp)}/${s.maxHp} · <span style="color:var(--accent)">Connected</span>` : `HP ${Math.ceil(s.hp)}/${s.maxHp} · <span class="warn-txt">Not connected: build a road to it</span>`);
-      return this.setHTML('selCard', `<div class="sel-head"><h3>${def.name}</h3></div>
+      return `<div class="sel-head"><h3>${def.name}</h3></div>
         <div class="sel-role">${s.kind === 'civ' ? 'Civilian site. Lose them all and the run ends.' : 'Strategic site'}</div>
-        <p class="hint">${status}</p>${def.desc ? `<p class="hint" style="margin-top:6px">${def.desc}</p>` : ''}${s.type === 'depot' && !s.destroyed ? this.depotPanel(s) : ''}${def.fundsPerWave ? `<p class="hint">+${def.fundsPerWave} funds per wave while standing.</p>` : ''}${this.toughPanel(s)}`);
+        <p class="hint">${status}</p>${def.desc ? `<p class="hint" style="margin-top:6px">${def.desc}</p>` : ''}${s.type === 'depot' && !s.destroyed ? this.depotPanel(s) : ''}${def.fundsPerWave ? `<p class="hint">+${def.fundsPerWave} funds per wave while standing.</p>` : ''}${this.toughPanel(s)}`;
     }
-    this.setHTML('selCard', `<h2>Selected</h2><p class="hint">Hover over anything on the map, including drones, to see what it is (tap on touch screens). Click a tower or site to show its details and upgrades here. Towers only fire when they touch a road connected to your HQ.</p>`);
+    return `<h2>Selected</h2><p class="hint">Hover over anything on the map, including drones, to see what it is (tap on touch screens). Click a tower or site to show its details and upgrades here. Towers only fire when they touch a road connected to your HQ.</p>`;
   }
 
   // Tough calls: standing between-wave actions on sites

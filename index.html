@@ -38,23 +38,28 @@
   <section class="board">
     <canvas id="board" aria-label="Game map"></canvas>
     <div class="toast" id="toast" hidden></div>
+    <div class="confirm" id="confirm" hidden></div>
+    <div class="rotate-hint" id="rotateHint">Turn your phone sideways to see the whole map. <button class="linkish" data-act="hiderotate">Got it</button></div>
     <div class="inspect" id="inspect" hidden></div>
   </section>
-  <aside class="panel">
-    <div class="card">
+  <aside class="panel" id="panel" data-pane="build">
+    <div class="rail-tabs" id="railTabs">
+      <button data-pane="build" class="on">Build</button><button data-pane="supports">Support</button><button data-pane="intel">Intel</button><button data-pane="log">Log</button>
+    </div>
+    <div class="card" data-card="build">
       <h2>Build</h2>
       <div class="tools" id="tools"></div>
     </div>
-    <div class="card" id="selCard"></div>
-    <div class="card">
+    <div class="card sel-card" id="selCard"></div>
+    <div class="card" data-card="supports">
       <h2>Supports</h2>
       <div class="supports" id="supports"></div>
     </div>
-    <div class="card">
+    <div class="card" data-card="intel">
       <h2>Intel</h2>
       <div id="intel"></div>
     </div>
-    <div class="card">
+    <div class="card" data-card="log">
       <h2>Log</h2>
       <ul class="log" id="log"></ul>
     </div>
