@@ -656,11 +656,15 @@ DD.UI = class {
 
   renderTools() {
     const g = this.g, tool = this.state.tool;
+    // Support towers (no guns of their own) get a divider ahead of the first one. data.js lists them after the combat towers.
+    const SUPPORT_KINDS = ['jammer', 'support', 'repair', 'depot'];
+    let splitDone = false;
     const towerBtns = Object.entries(DD.TOWERS).map(([k, d], i) => {
+      const split = !splitDone && SUPPORT_KINDS.includes(d.kind) ? (splitDone = true, '<div class="tool-split" role="separator"><span>Support</span></div>') : '';
       const free = k === 'warden' && g.mods.freeWardens > 0;
       const cost = g.towerCost(k), sup = g.towerSupply(k);
       const poor = !free && g.funds < cost;
-      return `<button class="tool ${tool === 'tower:' + k ? 'on' : ''} ${poor ? 'poor' : ''}" data-act="tool" data-arg="tower:${k}" title="${d.role}. ${d.desc}${d.good ? `\nGood vs: ${d.good}\nWeak vs: ${d.bad}` : ''} (key ${i + 1})">
+      return split + `<button class="tool ${tool === 'tower:' + k ? 'on' : ''} ${poor ? 'poor' : ''}" data-act="tool" data-arg="tower:${k}" title="${d.role}. ${d.desc}${d.good ? `\nGood vs: ${d.good}\nWeak vs: ${d.bad}` : ''} (key ${i + 1})">
         <span class="dot" style="background:${d.color}"></span><span class="nm">${d.name}</span>
         <span class="meta ${(cost !== d.cost && d.kind !== 'depot') || sup !== d.supply ? 'mod' : ''}">${free ? 'FREE' : cost} · ${d.kind === 'depot' ? `+${DD.CONFIG.fieldDepot.supply} supply` : sup + ' supply'}</span></button>`;
     }).join('');
