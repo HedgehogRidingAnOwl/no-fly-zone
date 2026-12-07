@@ -441,6 +441,18 @@ DD.Render = class {
 
   drawTowers(ctx, ui) {
     const g = this.g;
+    if (g.bulwarkLinks && g.bulwarkLinks.length) { // Bulwark fire-control links: dashed line under the icons
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,179,71,0.75)'; ctx.lineWidth = 2; ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      const done = new Set();
+      for (const [a, b] of g.bulwarkLinks) {
+        const k = Math.min(a.id, b.id) + ':' + Math.max(a.id, b.id);
+        if (done.has(k)) continue;
+        done.add(k); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+      }
+      ctx.stroke(); ctx.restore();
+    }
     for (const t of g.towers) {
       const { x, y } = t, col = t.def.color;
       const sel = ui.selected === t;

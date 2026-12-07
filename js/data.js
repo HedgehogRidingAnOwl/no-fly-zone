@@ -28,6 +28,7 @@ DD.CONFIG = {
   jamTime: 15,               // seconds a tower stays jammed by the Signal Jammers threat
   roadCost: { plains: 3, forest: 6, hills: 9 },
   hillsRangeBonus: 1,
+  bulwarkLinkMax: 2, // Bulwark fire-control link: most links one Bulwark can draw a bonus from
   radarRadius: 5, radarRangeBonus: 1, radarAccBonus: 0.10,
   nightAccLoss: 0.2,         // night waves: every tower x0.8 accuracy (bounties x2)
   powerLossAcc: 0.05,        // losing the Power Plant (spotlights go dark): every tower -5% accuracy
@@ -148,7 +149,7 @@ DD.TOWERS = {
       { name: 'Battery Command', tiers: [
         { name: 'Radar on the move', cost: 150, desc: '+1 range', mods: { range: 1 } },
         { name: 'Faster traverse', cost: 250, desc: '+40% fire rate', mods: { rateMul: 1.4 } },
-        { name: 'Redeployable', cost: 520, desc: 'Can be moved to another hex for free between waves', mods: { canMove: true } },
+        { name: 'Fire-control link', cost: 520, desc: 'Every touching Bulwark gets +25% damage. A Bulwark counts at most 2 links (+50%)', mods: { bulwarkLink: 0.25 } },
         { name: 'Gun Battery HQ', cost: 3750, desc: 'Every Bulwark on the map: +30% damage, +1 range', mods: { batteryAura: true } },
       ] },
     ],

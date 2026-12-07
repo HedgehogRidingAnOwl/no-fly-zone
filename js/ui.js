@@ -177,7 +177,6 @@ DD.UI = class {
       case 'tool': this.setTool(this.state.tool === arg ? null : arg); break;
       case 'upgrade': err = g.upgrade(this.state.selected, +arg); break;
       case 'sell': g.sellTower(this.state.selected); this.select(null); break;
-      case 'move': this.setTool('move'); break;
       case 'priority': err = g.setPriority(this.state.selected, arg); break;
       case 'rprio': err = g.setRepairPriority(this.state.selected, arg); break;
       case 'clearwreck': err = g.clearWreck(this.state.selected); if (!err) this.select(null); break;
@@ -453,9 +452,6 @@ DD.UI = class {
     } else if (tool.startsWith('support:')) {
       err = g.useSupport(tool.slice(8), c, r);
       if (!err) this.setTool(null);
-    } else if (tool === 'move') {
-      err = g.moveTower(this.state.selected, c, r);
-      if (!err) this.setTool(null);
     }
     if (err) this.toast(err);
     this.updateHover();
@@ -475,7 +471,6 @@ DD.UI = class {
       s.hoverError = tile.road ? 'Road' : g.canBuildRoad(h.c, h.r);
       if (!tile.road && tile.terrain !== 'water') s.hoverInfo = `${g.roadCost(tile)} funds`;
     } else if (tool === 'bulldoze') { s.hoverError = tile.road ? null : 'No road'; if (tile.road) s.hoverInfo = `refund ${g.roadRefund(tile)}`; }
-    else if (tool === 'move') s.hoverError = g.checkTowerSpot(h.c, h.r);
   }
 
   toast(msg) {
@@ -791,7 +786,7 @@ DD.UI = class {
       <div class="kv">${stats}</div>
       ${s.kind === 'repair' ? `<div class="prio"><span>Crews fix</span>${Object.entries(DD.REPAIR.priorities).map(([k, p]) => `<button class="${(t.repairPriority || 'nearest') === k ? 'on' : ''}" data-act="rprio" data-arg="${k}" title="${p.desc}">${p.name}</button>`).join('')}</div>` : ''}
       ${!['gun', 'flak', 'missile'].includes(s.kind) && !s.hijack && !s.spoof ? '' : `<div class="prio"><span>Target</span>${Object.entries(DD.PRIORITIES).map(([k, p]) => `<button class="${(t.priority || 'auto') === k ? 'on' : ''}" data-act="priority" data-arg="${k}" title="${p.desc}">${p.name}</button>`).join('')}</div>`}
-      <div class="row-btns"><button data-act="sell">Sell for ${g.sellValue(t)}${g.freshSpend(t) >= t.invested ? ' (full refund)' : ''}</button>${s.canMove ? `<button data-act="move" ${g.phase !== 'build' ? 'disabled' : ''}>Move</button>` : ''}</div>
+      <div class="row-btns"><button data-act="sell">Sell for ${g.sellValue(t)}${g.freshSpend(t) >= t.invested ? ' (full refund)' : ''}</button></div>
       ${t.aura && (t.aura.acc || t.aura.rate > 1 || t.aura.dmg > 1 || t.aura.range || t.aura.crit) ? `<p class="hint" style="color:#7dffd8">Boosted by an Overseer FCR.</p>` : ''}
       ${paths ? `<div class="paths">${paths}</div>` : ''}`;
   }
