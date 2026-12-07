@@ -130,26 +130,45 @@ DD.MapGen = (function () {
       }
       return sites.every(s => seen[idx(s.c, s.r)]);
     };
-    // Most of it lands in the ground between civilian sites: a hex is "between" two of them when going
-    // through it is at most rubbleBetweenSlack hexes longer than the straight trip
+    // It lies in clumps of touching hexes about halfway between neighbouring civilian sites, like the
+    // wreckage of fighting along the roads between towns. Each civilian site is paired with its nearest
+    // neighbour; clumps go round those pairs until the map has its share.
     const civs = sites.filter(s => s.kind === 'civ');
-    const weights = {};
-    for (const t of land) {
-      if (t.hq || t.site || !farFrom(t, 2)) continue;
-      let between = false;
-      for (let i = 0; i < civs.length && !between; i++) for (let j = i + 1; j < civs.length; j++) {
-        const a = civs[i], b = civs[j];
-        if (DD.Hex.dist(t.c, t.r, a.c, a.r) + DD.Hex.dist(t.c, t.r, b.c, b.r) <= DD.Hex.dist(a.c, a.r, b.c, b.r) + DD.CONFIG.rubbleBetweenSlack) { between = true; break; }
-      }
-      weights[idx(t.c, t.r)] = between ? DD.CONFIG.rubbleBetweenWeight : 1;
+    const pairs = [];
+    for (const a of civs) {
+      let near = null, nd = Infinity;
+      for (const b of civs) { const dd = b === a ? Infinity : DD.Hex.dist(a.c, a.r, b.c, b.r); if (dd < nd) { nd = dd; near = b; } }
+      if (near && !pairs.some(([x, y]) => (x === a && y === near) || (x === near && y === a))) pairs.push([a, near]);
     }
-    for (let made = 0, tries = 0; made < want && tries < 120 && Object.keys(weights).length; tries++) {
-      const k = +rng.weighted(weights);
-      delete weights[k];
-      const t = tiles[k];
+    const ok = (t) => t && t.terrain !== 'water' && t.terrain !== 'rubble' && !t.hq && !t.site && farFrom(t, 2);
+    const tryRubble = (t) => {
       const was = t.terrain;
       t.terrain = 'rubble';
-      if (reachesAll()) made++; else t.terrain = was;
+      if (reachesAll()) return true;
+      t.terrain = was;
+      return false;
+    };
+    let made = 0;
+    for (let p = 0; made < want && p < pairs.length * 4 && pairs.length; p++) {
+      const [a, b] = pairs[p % pairs.length];
+      const pa = DD.Hex.center(a.c, a.r), pb = DD.Hex.center(b.c, b.r), f = rng.range(0.38, 0.62);
+      const px = pa.x + (pb.x - pa.x) * f, py = pa.y + (pb.y - pa.y) * f;
+      let seed0 = null, sd = Infinity;
+      for (const t of land) {
+        if (!ok(t)) continue;
+        const q = DD.Hex.center(t.c, t.r), dd = (q.x - px) * (q.x - px) + (q.y - py) * (q.y - py);
+        if (dd < sd) { sd = dd; seed0 = t; }
+      }
+      if (!seed0 || !tryRubble(seed0)) continue;
+      made++;
+      const clump = [seed0], size = rng.int(DD.CONFIG.rubbleClump[0], DD.CONFIG.rubbleClump[1]);
+      for (let tries = 0; clump.length < size && made < want && tries < 20; tries++) {
+        const from = rng.pick(clump);
+        const [nc, nr] = rng.pick(DD.Hex.neighbors(from.c, from.r));
+        const t = inside(nc, nr) ? tiles[idx(nc, nr)] : null;
+        if (!ok(t) || !tryRubble(t)) continue;
+        clump.push(t); made++;
+      }
     }
 
     return { seed, cols, rows, tiles, edge, hq: { c: hqTile.c, r: hqTile.r }, sites };
