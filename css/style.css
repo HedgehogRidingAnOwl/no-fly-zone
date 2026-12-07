@@ -50,6 +50,11 @@ h2 { font: 600 13px/1 'Chakra Petch', system-ui, sans-serif; letter-spacing: .02
   padding: 10px 16px; font: 700 15px/1 'Chakra Petch', system-ui, sans-serif; min-height: 40px; white-space: nowrap;
   min-width: 11.5em; /* fits "Launch wave 15 (3s)" so the label swap doesn't nudge the controls */
 }
+.shop-btn { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; min-height: 40px; padding: 0 12px; color: var(--ink); font-weight: 700; cursor: pointer; position: relative; }
+.shop-btn:disabled { color: var(--quiet); opacity: .6; cursor: default; }
+.shop-btn.fresh:not(:disabled), .rail-shop.fresh:not(:disabled) { border-color: var(--accent); }
+.rail-tabs .rail-shop { display: none; }
+.shop-btn.fresh:not(:disabled)::after, .rail-shop.fresh:not(:disabled)::after { content: ''; position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 .launch:disabled { background: #2b3a31; color: var(--quiet); cursor: default; }
 .speed { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .speed button { background: transparent; border: 0; padding: 8px 11px; min-height: 40px; color: var(--quiet); font-weight: 600; }
@@ -214,6 +219,15 @@ h2 { font: 600 13px/1 'Chakra Petch', system-ui, sans-serif; letter-spacing: .02
 .perk { color: var(--accent); }
 .drawback { color: #ff9a8a; }
 .ccard .perk, .ccard .drawback { font-size: 13px; line-height: 1.35; }
+.ccard .eyebrow { font-size: 11px; }
+.ccard .sec-row { font-size: 13px; color: var(--quiet); }
+.ccard .tn { font-weight: 700; }
+.ccard .sec-row i { font-style: normal; font-weight: 600; color: var(--ink); }
+.ccard .price { margin-top: auto; font-weight: 700; font-size: 14px; }
+.ccard.sold { opacity: .4; }
+.choice-grid.n4 { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 900px) { .choice-grid.n4 { grid-template-columns: repeat(2, 1fr); } }
+.shop-owned { margin-top: 10px; font-size: 13px; }
 .intel-row .perk, .intel-row .drawback { font-size: 12px; }
 .linkish { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; font: inherit; }
 .seed-line { margin-top: 6px; }
@@ -330,6 +344,7 @@ h2 { font: 600 13px/1 'Chakra Petch', system-ui, sans-serif; letter-spacing: .02
   .speed { display: grid; grid-template-columns: 1fr 1fr; }
   .speed button { min-height: 36px; padding: 0; }
   .controls .ghost { min-height: 36px; font-size: 12px; }
+  .shop-btn { min-height: 36px; font-size: 12px; padding: 0 4px; }
 
   .layout { flex: 1; min-width: 0; height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0; padding: 0; align-items: stretch; }
   .board { min-height: 0; height: 100%; container-type: size; display: flex; align-items: center; justify-content: center; }
@@ -404,6 +419,9 @@ h2 { font: 600 13px/1 'Chakra Petch', system-ui, sans-serif; letter-spacing: .02
   .speed button { min-height: 44px; padding: 0 10px; }
   .autoplay { grid-area: auto; margin: 8px 0 0 8px; }
   .autoplay select { width: 100%; min-height: 44px; font-size: 12px; padding: 0 4px; }
+  .shop-btn { display: none; }
+  .rail-tabs .rail-shop { display: block; position: relative; }
+  .rail-tabs:has(.rail-shop) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .launch { grid-area: launch; margin: 8px max(8px, env(safe-area-inset-right, 0px)) 0 8px; min-height: 44px; padding: 8px 10px; white-space: normal; line-height: 1.1; }
 
   .panel {

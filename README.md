@@ -1,6 +1,6 @@
 # No-Fly Zone
 
-A browser-based roguelike tower defense game about modern drone warfare. You run air defense for a region: lay roads to carry supply, place air-defense towers, call in supports, and survive as many waves of drones as you can. Every run has a new random hex map, attack edge, and set of events.
+A browser-based roguelike tower defense game about modern drone warfare. You run air defense for a region: lay roads to carry supply, place air-defense towers, call in supports, and survive as many waves of drones as you can. Every run has a new random hex map, attack edge, shop stock and sector choices.
 
 **Status:** v0.2 prototype. Every balance number is a first-pass guess.
 
@@ -8,7 +8,8 @@ A browser-based roguelike tower defense game about modern drone warfare. You run
 
 - **Seeds and a daily run.** The same seed and the same choices give the same run. The simulation runs in fixed 1/60 s steps and each system (combat, drone AI, each wave, each offer) has its own seeded random stream, so what you're offered never depends on how a fight went.
 - **Commander** (pick 1 of 3 at the start): a perk and a drawback for the whole run.
-- **Every 5 waves:** a doctrine card (1 of 3), an enemy escalation you choose to face (1 of 2), and an event. Bosses every 10 waves.
+- **Requisition shop:** open it between waves (Q) to spend funds on doctrines, tower mutations and services. Restocks every 5 waves.
+- **Sector map:** after each boss (every 10 waves) pick 1 of 3 sectors. A sector sets the drone mix and night waves for the next 10, gives a perk and an end reward, and brings one enemy upgrade for the rest of the run.
 - **Tough calls** between waves: evacuate a civilian site (payout scales with its HP), conscript its workers, or dismantle a strategic site.
 - **Run recap:** your score, best tower, and what got you.
 
@@ -46,7 +47,7 @@ Players can sign in with Discord (it only shares an account ID) and post their d
 
 | File | What it does |
 | --- | --- |
-| `js/data.js` | Every balance number: towers, upgrades, drones, sites, supports, events, waves, commanders, doctrines, threats |
+| `js/data.js` | Every balance number: towers, upgrades, drones, sites, supports, waves, commanders, Requisition items, sectors, threats |
 | `js/rng.js` | Seeded random numbers, seed mixing, daily seed |
 | `js/hex.js` | Hex grid math |
 | `js/map.js` | Map generation |
@@ -70,6 +71,6 @@ Plain JavaScript, no frameworks or bundler. To tune the game, start with `js/dat
 
 ## Controls
 
-Press ? in the top bar for the in-game Field Manual (full rules, every tower, drone, support and event).
+Press ? in the top bar for the in-game Field Manual (full rules, every tower, drone, support, shop item and sector).
 
 1-6 pick a tower, R road, X remove road, Space launch the next wave, P pause, Esc or right-click cancels. Drag to paint roads.

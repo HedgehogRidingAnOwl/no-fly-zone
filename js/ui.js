@@ -2,6 +2,7 @@
 // Build hotkeys, in DD.TOWERS order, and the tower kinds that take a targeting mode
 const TOWER_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '='];
 const TARGETED_KINDS = ['gun', 'flak', 'missile', 'rail', 'hangar'];
+const AUTO_PICK_SECONDS = 20; // Auto-launch: a sector pick nobody answers is made at random after this long
 // Panels, buttons, mouse and keyboard input. Talks to the game only through its methods.
 
 DD.UI = class {
@@ -122,6 +123,7 @@ DD.UI = class {
       else if (ev.key === 'Escape') { this.setTool(null); this.select(null); this.inspect(null); }
       else if (ev.key === ' ') { ev.preventDefault(); this.launch(); }
       else if (ev.key === 'p' || ev.key === 'P') this.app.setSpeed(this.app.speed === 0 ? 1 : 0);
+      else if (ev.key === 'q' || ev.key === 'Q') { if (this.modalKind === 'shop') this.closeModal(); else this.openShop(); }
       else if ((ev.key === 'o' || ev.key === 'O') && DD.Fx) DD.Fx.cycleOverlay();
       else if ((ev.key === 't' || ev.key === 'T') && this.state.selected && TARGETED_KINDS.includes(this.state.selected.stats.kind)) {
         const keys = Object.keys(DD.PRIORITIES), t = this.state.selected;
@@ -163,9 +165,9 @@ DD.UI = class {
     // Phone rail tabs: Build / Support / Intel / Log (hidden on bigger screens, where every card shows)
     this.$('railTabs').addEventListener('click', (ev) => {
       const b = ev.target.closest('button');
-      if (!b) return;
+      if (!b || !b.dataset.pane) return; // the Shop tab opens Requisition instead
       this.$('panel').dataset.pane = b.dataset.pane;
-      for (const x of this.$('railTabs').children) x.classList.toggle('on', x === b);
+      for (const x of this.$('railTabs').children) if (x.dataset.pane) x.classList.toggle('on', x === b);
     });
     this.$('speed').addEventListener('click', (ev) => {
       const b = ev.target.closest('button');
@@ -192,12 +194,15 @@ DD.UI = class {
         }
         break;
       }
-      case 'choose': err = g.choose(+arg); if (!err) { this.closeModal(); this.showFreeTier(); } break;
+      case 'choose': err = g.choose(+arg); if (!err) this.closeModal(); break;
+      case 'shop': if (this.modalKind === 'shop') this.closeModal(); else err = this.openShop(); break;
+      case 'buy': err = g.buyItem(+arg); if (!err) this.openModal('shop', this.shopHTML(), true); break;
       case 'newrun': this.showStart(); break;
       case 'retry': this.started = true; this.app.newRun(g.seed, g.daily); break;
       case 'start': err = this.startRun(arg); break;
       case 'copyseed': this.copySeed(); break;
       case 'close': if (this.started) this.closeModal(); else this.showStart(); break;
+      case 'closeshop': this.closeModal(); break;
       case 'evacuate': err = g.evacuate(this.state.selectedSite); break;
       case 'conscript': err = g.conscript(this.state.selectedSite); break;
       case 'dismantle': err = g.dismantle(this.state.selectedSite); break;
@@ -280,7 +285,7 @@ DD.UI = class {
     const el = this.$('confirm'), p = this.state.pending, tool = this.state.tool, g = this.g;
     if (!p || !tool || !tool.startsWith('tower:') || g.phase === 'over') { el.hidden = true; return; }
     const k = tool.slice(6), def = DD.TOWERS[k];
-    const free = k === 'warden' && g.mods.freeWardens > 0;
+    const free = g.isFree(k);
     const html = `<span class="cf-name"><i style="background:${def.color}"></i>${def.name} · ${free ? 'FREE' : g.towerCost(k)}</span>
       <button class="cf-no" data-act="cancelbuild" aria-label="Cancel">✕</button><button class="cf-yes" data-act="confirmbuild" aria-label="Build here">✓</button>`;
     if (el._last !== html) { el.innerHTML = html; el._last = html; }
@@ -505,33 +510,61 @@ DD.UI = class {
     this.handsOff();
   }
 
-  // After the black market event, select the tower that got the free tier so its new upgrade is visible.
-  showFreeTier() {
-    const t = this.g.lastFreeTier;
-    if (!t) return;
-    this.g.lastFreeTier = null;
-    this.select(t);
-    this.toast(`${t.def.name} got a free upgrade: ${t.def.paths[t.path].tiers[t.level - 1].name}`);
-  }
-
-  // Hands-off mode: picks a random option on each briefing straight away, and launches wave 1 after a short pause.
+  // Hands-off mode: picks a random sector straight away, and launches wave 1 after a short pause.
+  // Auto-launch mode: a sector pick left alone for AUTO_PICK_SECONDS gets picked at random too, so an unattended game keeps going.
   // Everything goes through the normal game actions, so replays and the leaderboard work the same.
   handsOff() {
     const g = this.g;
-    const want = this.autoMode === 'handsoff' && this.started && this.app.speed > 0 &&
-      ((g.phase === 'choice' && String(this.modalKind).startsWith('choice:')) || (g.phase === 'build' && g.wave === 0));
-    const key = want ? `${g.phase}:${g.wave}:${g.pending.length}` : null;
+    const choosing = g.phase === 'choice' && String(this.modalKind).startsWith('choice:') && g.wave > 0; // never the commander pick
+    const want = this.started && this.app.speed > 0 && this.modalKind !== 'shop' &&
+      ((this.autoMode === 'handsoff' && (choosing || (g.phase === 'build' && g.wave === 0))) || (this.autoMode === 'auto' && choosing));
+    const key = want ? `${this.autoMode}:${g.phase}:${g.wave}:${g.pending.length}` : null;
     if (!want) { this.handsOffAt = null; return; }
     const now = performance.now();
-    if (this.handsOffKey !== key || this.handsOffAt == null) { this.handsOffKey = key; this.handsOffAt = now + (g.phase === 'choice' ? 0 : DD.CONFIG.autoLaunchDelay * 1000); return; } // briefings: picked on the next frame
-    if (now < this.handsOffAt) return;
+    if (this.handsOffKey !== key || this.handsOffAt == null) {
+      this.handsOffKey = key;
+      this.handsOffAt = now + (g.phase === 'build' ? DD.CONFIG.autoLaunchDelay * 1000 : this.autoMode === 'handsoff' ? 0 : AUTO_PICK_SECONDS * 1000);
+      return;
+    }
+    if (now < this.handsOffAt) {
+      const el = document.getElementById('autoPickLeft');
+      if (el) el.textContent = Math.ceil((this.handsOffAt - now) / 1000);
+      return;
+    }
     this.handsOffAt = null;
     if (g.phase === 'build') { g.startWave(); this.refresh(true); return; }
     const ch = g.pending[0];
-    const order = ch.options.map((o, i) => i).filter(i => !(ch.options[i].cost && g.funds < ch.options[i].cost));
+    const order = ch.options.map((o, i) => i);
     for (let k = order.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [order[k], order[j]] = [order[j], order[k]]; }
-    for (const i of order) if (!g.choose(i)) { this.closeModal(); this.toast(`Hands-off picked: ${ch.options[i].label}`); this.showFreeTier(); break; }
+    for (const i of order) if (!g.choose(i)) { this.closeModal(); this.toast(`Auto-picked: ${ch.options[i].label}`); break; }
     this.refresh(true);
+  }
+
+  // ---------- Requisition shop ----------
+  openShop() {
+    const g = this.g;
+    if (!this.started || ['start', 'restore'].includes(this.modalKind)) return null;
+    if (g.phase !== 'build') return 'Requisition opens between waves';
+    this.openModal('shop', this.shopHTML(), true);
+    return null;
+  }
+  shopHTML() {
+    const g = this.g, C = DD.CONFIG;
+    const nextRestock = (g.shop.n + 1) * C.shopEvery;
+    const kindName = { doctrine: 'Doctrine', mutation: 'Tower mutation', service: 'Service' };
+    const cards = g.shop.items.map((s, i) => {
+      const it = g.shopItem(i), err = g.buyError(i);
+      return `<button class="ccard shop-card ${s.sold ? 'sold' : ''}" data-act="buy" data-arg="${i}" ${err ? 'disabled' : ''}>
+        <span class="eyebrow">${kindName[it.kind]}${it.tower ? ' · ' + DD.TOWERS[it.tower].name : ''}</span>
+        <b>${it.name}</b><span class="perk">${it.desc}</span>
+        <span class="price ${err === 'Not enough funds' ? 'bad-txt' : ''}">${s.sold ? 'Bought' : it.price + ' funds'}</span></button>`;
+    }).join('');
+    const owned = g.owned.map(id => DD.SHOP.find(x => x.id === id).name).join(', ');
+    return `<div class="choice-head"><span class="eyebrow">Requisition · ${Math.floor(g.funds)} funds</span><h2>Requisition</h2>
+      <p>Spend funds on upgrades for the whole run. New stock after wave ${nextRestock}. The game is held while this is open.</p></div>
+      <div class="choice-grid n${Math.min(4, g.shop.items.length)}">${cards}</div>
+      ${owned ? `<p class="muted shop-owned">In service: ${owned}</p>` : ''}
+      <div class="row-btns"><button class="big-btn" data-act="closeshop">Back to the map</button></div>`;
   }
 
   // ---------- click-to-inspect popup on the map ----------
@@ -652,6 +685,12 @@ DD.UI = class {
       btn.disabled = true;
       btn.textContent = g.phase === 'wave' ? `Wave ${g.wave} in progress` : g.phase === 'choice' ? 'Make your choice' : 'Run over';
     }
+    for (const sb of [this.$('shopBtn'), this.$('shopTab')]) {
+      sb.disabled = g.phase !== 'build';
+      const fresh = g.shop.items.some((s, i) => !s.sold && !g.buyError(i));
+      sb.classList.toggle('fresh', fresh);
+      sb.title = g.phase === 'build' ? 'Requisition: spend funds on doctrines, tower mutations and services (Q)' : 'Requisition opens between waves';
+    }
     for (const b of this.$('speed').children) b.classList.toggle('on', +b.dataset.speed === this.app.speed);
   }
 
@@ -662,7 +701,7 @@ DD.UI = class {
     let splitDone = false;
     const towerBtns = Object.entries(DD.TOWERS).map(([k, d], i) => {
       const split = !splitDone && SUPPORT_KINDS.includes(d.kind) ? (splitDone = true, '<div class="tool-split" role="separator"><span>Support</span></div>') : '';
-      const free = k === 'warden' && g.mods.freeWardens > 0;
+      const free = g.isFree(k);
       const cost = g.towerCost(k), sup = g.towerSupply(k);
       const poor = !free && g.funds < cost;
       return split + `<button class="tool ${tool === 'tower:' + k ? 'on' : ''} ${poor ? 'poor' : ''}" data-act="tool" data-arg="tower:${k}" title="${d.role}. ${d.desc}${d.good ? `\nGood vs: ${d.good}\nWeak vs: ${d.bad}` : ''} (key ${TOWER_KEYS[i]})">
@@ -807,12 +846,12 @@ DD.UI = class {
 
   renderSupports() {
     const g = this.g;
-    this.setHTML('supports', Object.entries(DD.SUPPORTS).map(([k, s]) => {
+    this.setHTML('supports', Object.entries(DD.SUPPORTS).filter(([k, s]) => !s.charges || g.charges[k] > 0).map(([k, s]) => {
       const err = g.canUseSupport(k);
       const cd = g.supportCd[k];
       const on = this.state.tool === 'support:' + k;
       return `<button class="support ${on ? 'on' : ''}" data-act="support" data-arg="${k}" ${err && err !== 'Not now' && !on ? 'disabled' : ''} title="${s.desc}">
-        <span><b>${s.name}</b> · ${g.supportCost(k)}<small>${on ? 'Click the map to place it (right-click cancels)' : s.desc}</small></span>
+        <span><b>${s.name}</b> · ${s.charges ? `${g.charges[k]} left` : g.supportCost(k)}<small>${on ? 'Click the map to place it (right-click cancels)' : s.desc}</small></span>
         <span class="cd">${cd > 0 ? Math.ceil(cd) + 's' : err === 'Needs a connected Airfield' ? 'locked' : ''}</span></button>`;
     }).join(''));
   }
@@ -829,18 +868,23 @@ DD.UI = class {
     if (g.mods.intelWaves > 0) for (let i = 0; i < 3; i++) lines.push(show(next + i, true));
     else lines.push(show(next, false));
     const edge = { N: 'north', S: 'south', E: 'east', W: 'west' }[g.map.edge];
-    const C = DD.CONFIG, nextChoice = Math.ceil((g.wave + 1) / C.choiceEvery) * C.choiceEvery, nextBoss = Math.ceil((g.wave + 1) / C.bossEvery) * C.bossEvery;
+    const C = DD.CONFIG, nextBoss = Math.ceil((g.wave + 1) / C.bossEvery) * C.bossEvery;
     const edge2 = { N: 'north', S: 'south', E: 'east', W: 'west' }[g.secondEdge()];
     const front = g.secondEdgeActive(g.wave + (g.phase === 'wave' ? 0 : 1)) ? ` and the <b>${edge2}</b>` : '';
-    lines.push(`<div class="intel-row">Drones attack from the <b>${edge}</b>${front} edge. ${front ? '' : `From wave ${C.secondEdgeWave} they also come from the ${edge2}. `}Next choices after wave <b>${nextChoice}</b>, next boss wave <b>${nextBoss}</b>.</div>`);
+    lines.push(`<div class="intel-row">Drones attack from the <b>${edge}</b>${front} edge. ${front ? '' : `From wave ${C.secondEdgeWave} they also come from the ${edge2}. `}Next boss wave <b>${nextBoss}</b>, then you pick a new sector. Requisition restocks after wave <b>${(g.shop.n + 1) * C.shopEvery}</b>.</div>`);
+    const sec = g.sector && DD.SECTORS.find(x => x.id === g.sector);
+    lines.push(sec ? `<div class="intel-row"><b>Sector: ${sec.name}</b> (${sec.tag}): <span class="perk">${sec.perk}</span> · Clear wave ${nextBoss} for: <span class="perk">${sec.reward}</span></div>`
+      : `<div class="intel-row"><b>Sector: Border</b>. After the wave ${C.bossEvery} boss you choose where to fight next.</div>`);
+    if (g.nightFor(next) && g.phase !== 'wave') lines.push(`<div class="intel-row warn-txt">Wave ${next} is at night: every tower -20% accuracy, bounties x2.</div>`);
     const cmd = DD.COMMANDERS.find(c => c.id === g.commander);
     if (cmd) lines.push(`<div class="intel-row"><b>${cmd.name}</b>: <span class="perk">${cmd.perk}</span> · <span class="drawback">${cmd.drawback}</span></div>`);
-    for (const id of g.doctrines) { const d = DD.DOCTRINES.find(x => x.id === id); lines.push(`<div class="intel-row"><b>${d.name}</b>: <span class="perk">${d.perk}</span> · <span class="drawback">${d.drawback}</span></div>`); }
+    for (const id of g.owned) { const d = DD.SHOP.find(x => x.id === id); lines.push(`<div class="intel-row"><b>${d.name}</b>: <span class="perk">${d.desc}</span></div>`); }
     const tc = {};
     for (const id of g.threats) tc[id] = (tc[id] || 0) + 1;
     for (const id in tc) { const t = DD.THREATS.find(x => x.id === id); lines.push(`<div class="intel-row"><b class="bad-txt">${t.name}${tc[id] > 1 ? ' x' + tc[id] : ''}</b>: ${t.desc}</div>`); }
     lines.push(`<div class="intel-row seed-line">Seed <b>${g.seed}</b>${g.daily ? ` · daily ${g.daily}` : ''} <button class="linkish" data-act="copyseed">Copy to share</button></div>`);
     if (g.mods.freeWardens) lines.push(`<div class="intel-row" style="color:var(--accent)">Free Warden Team ready to place.</div>`);
+    if (g.mods.freeDepots) lines.push(`<div class="intel-row" style="color:var(--accent)">Free Field Depot ready to place.</div>`);
     if (g.mods.nightNext) lines.push(`<div class="intel-row warn-txt">Next wave is at night: every tower -20% accuracy, bounties x2.</div>`);
     if (g.mods.night && g.phase === 'wave') lines.push(`<div class="intel-row warn-txt">Night wave: every tower has -20% accuracy until it ends. Bounties x2.</div>`);
     this.setHTML('intel', lines.join(''));
@@ -856,7 +900,7 @@ DD.UI = class {
     const busy = ['start', 'manual', 'board', 'restore'].includes(this.modalKind);
     if (g.phase === 'choice' && g.pending.length && !busy) {
       const ch = g.pending[0], key = `choice:${g.wave}:${g.pending.length}`;
-      if (this.modalKind !== key) this.openModal(key, this.choiceHTML(ch), ch.kind === 'event' ? '' : 'mid');
+      if (this.modalKind !== key) this.openModal(key, this.choiceHTML(ch), 'mid');
     }
     if (g.phase === 'over' && !['over', 'start', 'board', 'manual', 'restore'].includes(this.modalKind)) {
       if (DD.Online) DD.Online.onRunOver(g);
@@ -866,17 +910,20 @@ DD.UI = class {
 
   choiceHTML(ch) {
     const g = this.g;
-    const total = g.wave === 0 ? 1 : 3, step = total - g.pending.length + 1;
-    const head = g.wave === 0 ? `Seed ${g.seed}${g.daily ? ' · daily ' + g.daily : ''}` : `Wave ${g.wave} briefing · ${step} of ${total}`;
-    const cards = ch.options.map((o, i) => {
-      const poor = o.cost && g.funds < o.cost;
-      const kindCls = ch.kind === 'threat' ? 'threat' : '';
-      return `<button class="ccard ${kindCls}" data-act="choose" data-arg="${i}" ${poor ? 'disabled' : ''}>
-        <b>${o.label}${o.count ? ` (again: x${o.count + 1})` : ''}</b>
-        ${o.perk ? `<span class="perk">+ ${o.perk}</span>` : ''}${o.drawback ? `<span class="drawback">${ch.kind === 'threat' ? '' : '− '}${o.drawback}</span>` : ''}
-        ${poor ? '<span class="drawback">Not enough funds</span>' : ''}</button>`;
-    }).join('');
-    return `<div class="choice-head"><span class="eyebrow">${head}</span><h2>${ch.title}</h2><p>${ch.text}</p></div>
+    if (ch.kind === 'sector') {
+      const cards = ch.options.map((o, i) => `<button class="ccard sector-card" data-act="choose" data-arg="${i}">
+        <span class="eyebrow">${o.tag}</span><b>${o.label}</b>
+        <span class="sec-row"><i>Drones</i> mostly ${o.mix}${o.night >= 30 ? ` · <span class="warn-txt">${o.night}% night waves</span>` : ''}</span>
+        <span class="perk">+ ${o.perk}</span>
+        <span class="perk">Clear it: ${o.reward}</span>
+        <span class="drawback">Enemy upgrade: <span class="tn">${o.threat}</span>. ${o.threatDesc}</span></button>`).join('');
+      const auto = this.autoMode === 'auto' ? `<p class="muted">Auto-launch is on: a sector is picked for you in <b id="autoPickLeft">${AUTO_PICK_SECONDS}</b>s if you don't choose.</p>` : '';
+      return `<div class="choice-head"><span class="eyebrow">Wave ${g.wave} cleared · sector map</span><h2>${ch.title}</h2><p>${ch.text}</p></div>
+        <div class="choice-grid n${ch.options.length}">${cards}</div>${auto}`;
+    }
+    const cards = ch.options.map((o, i) => `<button class="ccard" data-act="choose" data-arg="${i}">
+        <b>${o.label}</b>${o.perk ? `<span class="perk">+ ${o.perk}</span>` : ''}${o.drawback ? `<span class="drawback">− ${o.drawback}</span>` : ''}</button>`).join('');
+    return `<div class="choice-head"><span class="eyebrow">Seed ${g.seed}${g.daily ? ' · daily ' + g.daily : ''}</span><h2>${ch.title}</h2><p>${ch.text}</p></div>
       <div class="choice-grid n${ch.options.length}">${cards}</div>`;
   }
 
@@ -895,7 +942,8 @@ DD.UI = class {
     if (lf) killer = `The last civilian site, the <b>${lf.site}</b>, fell to a <b>${lf.by ? DD.DRONES[lf.by].name : 'drone'}</b> in wave ${lf.wave}.`;
     if (by.length) killer += ` Over the whole run, <b>${DD.DRONES[by[0][0]].name}s</b> did the most damage to civilian sites (${Math.round(by[0][1] / totalCiv * 100)}%)${by[1] ? `, then ${DD.DRONES[by[1][0]].name}s (${Math.round(by[1][1] / totalCiv * 100)}%)` : ''}.`;
     const cmd = DD.COMMANDERS.find(c => c.id === g.commander);
-    const docs = g.doctrines.map(id => DD.DOCTRINES.find(d => d.id === id).name).join(', ') || 'none';
+    const docs = g.owned.map(id => DD.SHOP.find(d => d.id === id).name).join(', ') || 'none';
+    const secs = g.sectors.map(id => DD.SECTORS.find(x => x.id === id).name).join(', ') || 'Border only';
     const thr = g.threats.map(id => DD.THREATS.find(t => t.id === id).name).join(', ') || 'none';
     const top = recs.filter(r => r.kills).slice(0, 5).map((r, i) => `<tr><td class="rank">${i + 1}</td><td><b>${r.name}</b>${r.level ? `<span class="ttier">${r.path !== null && r.path !== undefined ? DD.TOWERS[r.type].paths[r.path].name + ' · ' : ''}T${r.level}</span>` : ''}</td><td class="num">${fmt(r.kills)}</td><td class="num">${fmt(r.dmg)}</td><td class="fate">${r.fate}</td></tr>`).join('');
     return `<div class="recap">
@@ -904,7 +952,7 @@ DD.UI = class {
       <h3>Best tower</h3><p>${towerLine}</p>
       <h3>What got you</h3><p>${killer}</p>
       <h3>Your run</h3>
-      <p><b>Commander:</b> ${cmd ? `${cmd.name}, ${cmd.title}` : 'none'}<br><b>Doctrines:</b> ${docs}<br><b>Enemy escalations:</b> ${thr}${st.evacuated.length ? `<br><b>Evacuated:</b> ${st.evacuated.join(', ')}` : ''}</p>
+      <p><b>Commander:</b> ${cmd ? `${cmd.name}, ${cmd.title}` : 'none'}<br><b>Sectors:</b> ${secs}<br><b>Requisitioned:</b> ${docs}<br><b>Enemy upgrades:</b> ${thr}${st.evacuated.length ? `<br><b>Evacuated:</b> ${st.evacuated.join(', ')}` : ''}</p>
       ${top ? `<h3>Top towers</h3><div class="scroll"><table class="recap-table"><thead><tr><th class="rank">#</th><th>Tower</th><th class="num">Kills</th><th class="num">Damage</th><th>Fate</th></tr></thead><tbody>${top}</tbody></table></div>` : ''}
       <p class="seed">Best ${g.daily ? 'today' : 'in this browser'}: wave ${g.best || g.wave}. Same seed + same choices = the same run.</p>
       ${DD.Online ? DD.Online.recapHTML(g) : ''}
@@ -953,7 +1001,7 @@ DD.UI = class {
         <li><b>Build phase:</b> lay roads, place, upgrade and sell towers. The launch menu in the top bar has three modes. <b>Manual launch</b> waits between waves until you hit Launch. <b>Auto-launch</b> starts the next wave ${C.autoLaunchDelay} seconds after the last one ends. <b>Hands-off</b> does that too, launches wave 1 by itself, and picks a random option on every briefing, so the game can run on its own.</li>
         <li><b>Wave:</b> drones spawn anywhere along the red edge. Towers fire on their own. Use supports when things get tight. You can still build mid-wave.</li>
         <li><b>Payout:</b> ${C.waveIncomeBase} + ${C.waveIncomePerWave} x wave funds, plus site bonuses. Towers fully repair.</li>
-        <li><b>Choices:</b> you pick a commander at the start. Then every ${C.choiceEvery} waves you pick a doctrine card, choose which enemy escalation you face, and answer an event. See Run choices.</li>
+        <li><b>Choices:</b> you pick a commander at the start. Between waves you can spend funds in <b>Requisition</b> (Q), which restocks every ${C.shopEvery} waves. After each boss (every ${C.bossEvery} waves) you choose your next sector. See Run choices.</li>
         <li><b>Boss:</b> wave ${C.bossEvery} brings a Shepherd mini-boss. After that, every ${C.bossEvery}th wave brings Hivemothers: two at wave ${C.bossEvery * 2}, then one more each time.</li>
         <li><b>Second front:</b> from wave ${C.secondEdgeWave}, every other group of drones comes from a second edge. It glows faintly a few waves before it opens.</li>
         <li><b>Tough calls:</b> between waves you can click a site to evacuate it, conscript its workers, or dismantle it for funds.</li>
@@ -1055,8 +1103,7 @@ DD.UI = class {
   }
 
   manual_supports() {
-    const sup = Object.values(DD.SUPPORTS).map(s => `<tr><td><b>${s.name}</b></td><td>${s.cost}</td><td>${s.cd}s</td><td>${s.desc}</td></tr>`).join('');
-    const ev = DD.EVENTS.map(e => `<tr><td><b>${e.title}</b></td><td>${e.a.label}</td><td>${e.b.label}</td></tr>`).join('');
+    const sup = Object.values(DD.SUPPORTS).map(s => `<tr><td><b>${s.name}</b></td><td>${s.charges ? 'Requisition' : s.cost}</td><td>${s.charges ? 'one-shot' : s.cd + 's'}</td><td>${s.desc}</td></tr>`).join('');
     const C = DD.CONFIG;
     return `<p class="lead">Supports are call-ins you can use any time except while a choice is on screen. Click one, then click the map if it needs a target. A connected Airfield cuts all cooldowns by ${Math.round((1 - DD.CONFIG.airfieldCooldownMul) * 100)}%.</p>
       <div class="scroll"><table><thead><tr><th>Support</th><th>Cost</th><th>Cooldown</th><th>Effect</th></tr></thead><tbody>${sup}</tbody></table></div>
@@ -1067,28 +1114,30 @@ DD.UI = class {
         <li><b>Conscript workers</b> at a civilian site: +${C.conscript.funds} funds, but it permanently loses ${Math.round(C.conscript.hpCost * 100)}% of its max HP. Once per site per wave.</li>
         <li><b>Dismantle</b> a strategic site: +${C.dismantle.funds} funds (plus half of any depot upgrades). Its bonus is gone for good.</li>
       </ul>
-      <h3>Events</h3>
-      <p>Every ${C.choiceEvery} waves, after your doctrine and escalation picks, you draw one of these and pick an option.</p>
-      <div class="scroll"><table><thead><tr><th>Event</th><th>Option A</th><th>Option B</th></tr></thead><tbody>${ev}</tbody></table></div>`;
+`;
   }
 
   manual_run() {
     const C = DD.CONFIG;
     const rows = (list, f) => list.map(f).join('');
     const cmd = rows(DD.COMMANDERS, c => `<tr><td><b>${c.name}</b><br><span class="muted">${c.title}</span></td><td class="perk">${c.perk}</td><td class="drawback">${c.drawback}</td></tr>`);
-    const doc = rows(DD.DOCTRINES, d => `<tr><td><b>${d.name}</b></td><td class="perk">${d.perk}</td><td class="drawback">${d.drawback}</td></tr>`);
+    const kindName = { doctrine: 'Doctrine', mutation: 'Mutation', service: 'Service' };
+    const shop = rows(DD.SHOP, d => `<tr><td><b>${d.name}</b><br><span class="muted">${kindName[d.kind]}</span></td><td class="perk">${d.desc}</td><td class="num">${d.price}</td></tr>`);
+    const sec = rows(DD.SECTORS, s => { const t = DD.THREATS.find(x => x.id === s.threat); return `<tr><td><b>${s.name}</b><br><span class="muted">${s.tag}</span></td><td class="perk">${s.perk}</td><td class="perk">${s.reward}</td><td class="drawback">${t.name}</td></tr>`; });
     const thr = rows(DD.THREATS, t => `<tr><td><b>${t.name}</b></td><td>${t.desc}${t.stack ? ' <span class="muted">(can stack)</span>' : ''}</td></tr>`);
-    return `<p class="lead">Each run is shaped by a few big decisions. They never come every round: you pick a commander at the start, then every <b>${C.choiceEvery} waves</b> you get a briefing with three choices. Bosses arrive every <b>${C.bossEvery} waves</b>.</p>
+    return `<p class="lead">Each run is shaped by a few big decisions: a commander at the start, what you buy in <b>Requisition</b>, and which <b>sector</b> you fight in after each boss (every ${C.bossEvery} waves).</p>
       <ul>
-        <li><b>Same seed + same choices = the same run.</b> The map, every wave, and every card you're offered come from the seed and the picks you've made, never from how a fight happened to go.</li>
+        <li><b>Same seed + same choices = the same run.</b> The map, every wave, the shop stock and the sectors you're offered come from the seed and the picks you've made, never from how a fight happened to go.</li>
         <li><b>Daily run:</b> one seed per day, the same for everyone. Compare how far you got.</li>
       </ul>
       <h3>Commanders</h3><p>You're offered 3 at the start of a run. Each one lasts the whole run.</p>
       <div class="scroll"><table><thead><tr><th>Commander</th><th>Perk</th><th>Drawback</th></tr></thead><tbody>${cmd}</tbody></table></div>
-      <h3>Doctrine cards</h3><p>Every ${C.choiceEvery} waves, pick 1 of 3. Each card can be taken once per run.</p>
-      <div class="scroll"><table><thead><tr><th>Card</th><th>Perk</th><th>Drawback</th></tr></thead><tbody>${doc}</tbody></table></div>
-      <h3>Enemy escalations</h3><p>Every ${C.choiceEvery} waves the enemy gets stronger. You see 2 and choose which one you face. They last the rest of the run.</p>
-      <div class="scroll"><table><thead><tr><th>Escalation</th><th>Effect</th></tr></thead><tbody>${thr}</tbody></table></div>`;
+      <h3>Requisition</h3><p>Open it between waves with the Requisition button or Q (the game holds while it's open). It has ${C.shopSlots} items: a doctrine, a tower mutation, a service and one wildcard, and restocks every ${C.shopEvery} waves. Doctrines and mutations can be bought once per run. Services can come back.</p>
+      <div class="scroll"><table><thead><tr><th>Item</th><th>Effect</th><th class="num">Price</th></tr></thead><tbody>${shop}</tbody></table></div>
+      <h3>Sectors</h3><p>Waves 1 to ${C.bossEvery} are the Border sector. After every boss you're shown 3 sectors and pick one for the next ${C.bossEvery} waves. A sector sets which attack types you see and how many night waves there are, gives a perk while you're there and a reward when you clear its boss. It also brings one enemy upgrade that stays for the rest of the run (if you already face it and it can't stack, you get Armored Airframes instead). With Auto-launch on, a sector is picked at random after ${AUTO_PICK_SECONDS}s. Hands-off picks one straight away.</p>
+      <div class="scroll"><table><thead><tr><th>Sector</th><th>While there</th><th>Reward</th><th>Enemy upgrade</th></tr></thead><tbody>${sec}</tbody></table></div>
+      <h3>Enemy upgrades</h3>
+      <div class="scroll"><table><thead><tr><th>Upgrade</th><th>Effect</th></tr></thead><tbody>${thr}</tbody></table></div>`;
   }
 
   manual_settings() { return DD.Fx ? DD.Fx.settingsHTML() : ''; }

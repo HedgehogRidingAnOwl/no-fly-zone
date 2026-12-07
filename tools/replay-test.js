@@ -45,6 +45,7 @@ function botRun(DD, seed, pattern, maxWave, rich) {
         if (up && k % 2) { g.upgrade(up, up.path ?? (up.id % 2)); continue; }
         placeNear(s, types[k % types.length]);
       }
+      g.buyItem(g.wave % 4); // Requisition: tries one item each build phase (fails quietly when it can't afford it)
       const t = g.towers.find(t => !t.wrecked); if (t && g.wave % 3 === 1) g.setPriority(t, 'strongest');
       if (g.wave === 4) { const civ = civs[0]; if (civ) g.conscript(civ); }
       if (g.wave % 2 === 0) g.setAutoPlay(true); else if (g.wave % 5 === 3) g.setAutoPlay(false);

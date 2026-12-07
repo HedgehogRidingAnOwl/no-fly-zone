@@ -4,12 +4,12 @@
 // `tick` counts calls to game.update(), so an action replays right before the same update step.
 // Towers are stored by id ({t: id}) and sites by their index ({s: i}), so the log is plain JSON.
 
-DD.SIM_VERSION = 20; // bump whenever a change would make old replays play out differently
+DD.SIM_VERSION = 21; // bump whenever a change would make old replays play out differently
 
 DD.Replay = {
   ACTIONS: ['buildTower', 'buildRoad', 'removeRoad', 'sellTower', 'clearWreck', 'setRepairPriority',
     'upgrade', 'setPriority', 'upgradeDepot', 'setAutoPlay', 'startWave', 'choose',
-    'evacuate', 'conscript', 'dismantle', 'useSupport'],
+    'evacuate', 'conscript', 'dismantle', 'useSupport', 'buyItem'],
 
   pack(g, a) {
     if (a && typeof a === 'object') {

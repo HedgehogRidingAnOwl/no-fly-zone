@@ -70,7 +70,7 @@ function run(seed) {
   const step = DD.CONFIG.fixedStep; let n = 0, invested = 0;
   while (g.phase !== 'over' && g.wave < MAXW && n < 60 * 60 * 300) {
     if (g.phase === 'choice') pick();
-    if (g.phase === 'build') { spend(); g.startWave(); }
+    if (g.phase === 'build') { if (process.env.BUY) for (let i = 0; i < 4; i++) g.buyItem(i); spend(); g.startWave(); } // BUY=1: buys every Requisition item it can afford first
     g.update(step); n++;
   }
   const recs = Object.values(g.stats.towers);
