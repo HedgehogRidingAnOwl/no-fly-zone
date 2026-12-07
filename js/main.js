@@ -22,6 +22,7 @@ DD.App = class {
     this.game.daily = daily;
     this.game.autoPlay = this.autoPlay !== false;
     this.render.setGame(this.game);
+    this.ui.layoutView(true); // portrait phones: zoom in and centre on the new HQ
     this.acc = 0;
     Object.assign(this.ui.state, { selected: null, selectedSite: null, tool: null, inspect: null });
     this.ui.closeModal();

@@ -10,6 +10,8 @@ DD.UI = class {
     this.lastPanel = '';
     // Phones held sideways get the rail layout (see "Phone, landscape" in style.css)
     this.compactMQ = window.matchMedia('(orientation: landscape) and (max-height: 520px)');
+    // Phones held upright get a zoomed, pannable map with a dock underneath (see "Phone, portrait" in style.css)
+    this.portraitMQ = window.matchMedia('(orientation: portrait) and (max-width: 600px)');
     this.bindInput();
   }
 
@@ -25,14 +27,47 @@ DD.UI = class {
       return { ...DD.Hex.fromPixel(x, y), x, y };
     };
     let painting = false;
-    cv.addEventListener('pointerdown', (ev) => {
+    // Portrait phones zoom into the map (see layoutView). There a touch is only a tap if it barely moves:
+    // dragging one finger pans (or paints, with the road tools) and two fingers pinch-zoom and pan.
+    const board = cv.parentElement, pts = new Map();
+    let tap = null, gesture = null;
+    const local = (ev) => { const b = board.getBoundingClientRect(); return { x: ev.clientX - b.left, y: ev.clientY - b.top }; };
+    const pinchInfo = () => {
+      const [a, b] = [...pts.values()];
+      return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    };
+    board.addEventListener('pointerdown', (ev) => {
+      if (ev.target !== cv && ev.target !== board) return; // pills, popups and minimap handle their own taps
       this.pointer = ev.pointerType;
       if (ev.button === 2) { this.setTool(null); return; }
       const h = hexAt(ev);
+      if (this.view && ev.pointerType !== 'mouse') {
+        pts.set(ev.pointerId, local(ev));
+        try { board.setPointerCapture(ev.pointerId); } catch (e) { /* fine */ }
+        if (pts.size >= 2) { tap = null; painting = false; gesture = { type: 'pinch', ...pinchInfo() }; return; }
+        if (this.state.tool === 'road' || this.state.tool === 'bulldoze') { this.click(h.c, h.r, false, h); painting = true; return; }
+        tap = { ...local(ev), h };
+        return;
+      }
       this.click(h.c, h.r, false, h);
-      if (this.state.tool === 'road' || this.state.tool === 'bulldoze') { painting = true; cv.setPointerCapture(ev.pointerId); }
+      if (this.state.tool === 'road' || this.state.tool === 'bulldoze') { painting = true; board.setPointerCapture(ev.pointerId); }
     });
-    cv.addEventListener('pointermove', (ev) => {
+    board.addEventListener('pointermove', (ev) => {
+      if (pts.has(ev.pointerId)) {
+        const prevPt = pts.get(ev.pointerId), cur = local(ev);
+        pts.set(ev.pointerId, cur);
+        if (gesture && gesture.type === 'pinch' && pts.size >= 2) {
+          const p = pinchInfo();
+          this.panBy(p.x - gesture.x, p.y - gesture.y);
+          this.zoomAt(p.x, p.y, this.view.s * p.d / gesture.d);
+          Object.assign(gesture, p);
+          return;
+        }
+        if (tap && Math.hypot(cur.x - tap.x, cur.y - tap.y) > 10) { tap = null; gesture = { type: 'pan' }; }
+        if (gesture && gesture.type === 'pan') { this.panBy(cur.x - prevPt.x, cur.y - prevPt.y); return; }
+        if (tap) return;
+      }
+      if (ev.target !== cv && ev.target !== board && !painting) return;
       const h = hexAt(ev);
       const prev = this.state.hover;
       this.state.hover = h;
@@ -41,9 +76,38 @@ DD.UI = class {
       if (painting && (!prev || prev.c !== h.c || prev.r !== h.r)) this.click(h.c, h.r, true);
       if (ev.pointerType === 'mouse') this.hoverInspect(h);
     });
-    cv.addEventListener('pointerup', () => { painting = false; });
+    const lift = (ev) => {
+      if (pts.has(ev.pointerId)) {
+        pts.delete(ev.pointerId);
+        if (tap && ev.type === 'pointerup') { const h = tap.h; this.state.hover = h; this.click(h.c, h.r, false, h); }
+        tap = null;
+        if (pts.size < 2 && gesture && gesture.type === 'pinch') gesture = pts.size ? { type: 'pan' } : null;
+        if (!pts.size) gesture = null;
+      }
+      painting = false;
+    };
+    board.addEventListener('pointerup', lift);
+    board.addEventListener('pointercancel', lift);
     // A touch lifts off the map right after a tap: keep the build preview showing until it's confirmed
-    cv.addEventListener('pointerleave', () => { this.state.hover = this.state.pending ? { ...this.state.pending } : null; painting = false; if (this.pointer === 'mouse') this.inspect(null); });
+    board.addEventListener('pointerleave', () => { this.state.hover = this.state.pending ? { ...this.state.pending } : null; painting = false; if (this.pointer === 'mouse') this.inspect(null); });
+
+    // Minimap and the zoom button (portrait phones)
+    const mm = this.$('minimap');
+    mm.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
+      const v = this.view;
+      if (!v) return;
+      const r = mm.getBoundingClientRect(), fx = (ev.clientX - r.left) / r.width, fy = (ev.clientY - r.top) / r.height;
+      v.x = v.bw / 2 - fx * v.baseW * v.s; v.y = v.bh / 2 - fy * v.baseH * v.s;
+      this.applyView();
+    });
+    this.$('mapFit').addEventListener('click', () => {
+      const v = this.view;
+      if (!v) return;
+      if (v.s > 1.05) this.zoomAt(v.bw / 2, v.bh / 2, 1);
+      else this.zoomAt(v.bw / 2, v.bh / 2, v.fill);
+    });
+    new ResizeObserver(() => this.layoutView(false)).observe(board);
     cv.addEventListener('contextmenu', (ev) => { ev.preventDefault(); this.setTool(null); });
 
     document.addEventListener('keydown', (ev) => {
@@ -99,7 +163,6 @@ DD.UI = class {
       this.$('panel').dataset.pane = b.dataset.pane;
       for (const x of this.$('railTabs').children) x.classList.toggle('on', x === b);
     });
-    try { if (localStorage.getItem('nfz-rotatehint') === '0') document.body.classList.add('no-rotate-hint'); } catch (e) { /* fine */ }
     this.$('speed').addEventListener('click', (ev) => {
       const b = ev.target.closest('button');
       if (b) this.app.setSpeed(+b.dataset.speed);
@@ -139,7 +202,6 @@ DD.UI = class {
       case 'deselect': this.state.selected = null; this.state.selectedSite = null; this.inspect(null); break;
       case 'confirmbuild': { const p = this.state.pending; if (p) { this.click(p.c, p.r, false); return; } break; }
       case 'cancelbuild': this.setPending(null); break;
-      case 'hiderotate': document.body.classList.add('no-rotate-hint'); try { localStorage.setItem('nfz-rotatehint', '0'); } catch (e) { /* fine */ } break;
       case 'manual': this.showManual(arg); break;
       case 'depot': err = g.upgradeDepot(this.state.selectedSite); break;
       default: if (DD.Online) err = DD.Online.action(act, arg); // sign-in and leaderboard buttons
@@ -199,7 +261,7 @@ DD.UI = class {
     this.refresh(true);
   }
 
-  get compact() { return this.compactMQ.matches; }
+  get compact() { return this.compactMQ.matches || this.portraitMQ.matches; }
 
   // Touch building is two steps: the first tap previews the tower (ghost + range), then tap ✓ or the same hex again.
   setPending(p) {
@@ -218,11 +280,96 @@ DD.UI = class {
       <button class="cf-no" data-act="cancelbuild" aria-label="Cancel">✕</button><button class="cf-yes" data-act="confirmbuild" aria-label="Build here">✓</button>`;
     if (el._last !== html) { el.innerHTML = html; el._last = html; }
     el.hidden = false;
-    const c = DD.Hex.center(p.c, p.r), cv = this.canvas, bw = cv.clientWidth, bh = cv.clientHeight;
-    const x = c.x * bw / g.width + cv.offsetLeft, y = c.y * bh / g.height + cv.offsetTop;
-    const w = el.offsetWidth, h = el.offsetHeight, R = DD.Hex.size * bh / g.height;
-    el.style.left = Math.max(cv.offsetLeft + 4, Math.min(cv.offsetLeft + bw - w - 4, x - w / 2)) + 'px';
-    el.style.top = (y - R - h - 6 < cv.offsetTop + 4 ? y + R + 6 : y - R - h - 6) + 'px';
+    const c = DD.Hex.center(p.c, p.r), q = this.mapToBoard(c.x, c.y), A = this.visibleMap();
+    const w = el.offsetWidth, h = el.offsetHeight, R = DD.Hex.size * q.k;
+    el.style.left = Math.max(A.L + 4, Math.min(A.R - w - 4, q.x - w / 2)) + 'px';
+    el.style.top = (q.y - R - h - 6 < A.T + 4 ? q.y + R + 6 : q.y - R - h - 6) + 'px';
+  }
+
+  // ---------- portrait zoom and pan ----------
+  // The canvas keeps its fit-to-board size in CSS and gets a translate + scale transform on top.
+  // Taps still work because hexAt reads the transformed bounding box.
+  layoutView(reset) {
+    const cv = this.canvas, board = cv.parentElement, g = this.g;
+    if (!g) return;
+    if (!this.portraitMQ.matches) {
+      if (this.view) { this.view = null; cv.style.width = ''; cv.style.transform = ''; this.app.render.setZoomRes(1); }
+      return;
+    }
+    const bw = board.clientWidth, bh = board.clientHeight;
+    if (!bw || !bh) return;
+    const ar = g.width / g.height, baseW = Math.min(bw, bh * ar), baseH = baseW / ar;
+    const fill = Math.max(1, Math.min(4, Math.max(2.2, bh / baseH))); // default zoom: hexes about 30px or more
+    cv.style.width = baseW + 'px';
+    const old = this.view;
+    this.view = { s: fill, x: 0, y: 0, ...(old && !reset ? { s: old.s, x: old.x, y: old.y } : {}), bw, bh, baseW, baseH, fill };
+    this.app.render.setZoomRes(fill);
+    if (!old || reset) { const hq = DD.Hex.center(g.map.hq.c, g.map.hq.r); this.centerOn(hq.x, hq.y); }
+    else this.applyView();
+  }
+
+  centerOn(mx, my) {
+    const v = this.view, k = v.baseW / this.g.width * v.s;
+    v.x = v.bw / 2 - mx * k; v.y = v.bh / 2 - my * k;
+    this.applyView();
+  }
+
+  applyView() {
+    const v = this.view;
+    if (!v) return;
+    const W = v.baseW * v.s, H = v.baseH * v.s;
+    v.x = W <= v.bw ? (v.bw - W) / 2 : Math.min(0, Math.max(v.bw - W, v.x));
+    v.y = H <= v.bh ? (v.bh - H) / 2 : Math.min(0, Math.max(v.bh - H, v.y));
+    this.canvas.style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.s})`;
+    this.drawMinimap();
+    this.renderInspect();
+    this.renderConfirm();
+  }
+
+  panBy(dx, dy) { if (this.view) { this.view.x += dx; this.view.y += dy; this.applyView(); } }
+
+  zoomAt(px, py, ns) {
+    const v = this.view;
+    if (!v) return;
+    ns = Math.max(1, Math.min(4, ns));
+    v.x = px - (px - v.x) * ns / v.s; v.y = py - (py - v.y) * ns / v.s; v.s = ns;
+    this.applyView();
+  }
+
+  // Keep a tapped tower or site visible above the bottom sheet
+  revealAt(c, r) {
+    const v = this.view;
+    if (!v) return;
+    const p = DD.Hex.center(c, r), k = v.baseW / this.g.width * v.s, y = v.y + p.y * k;
+    if (y > v.bh * 0.35) { v.y -= y - v.bh * 0.3; this.applyView(); }
+  }
+
+  drawMinimap() {
+    const mm = this.$('minimap'), v = this.view;
+    if (!v || v.s < 1.05) { mm.classList.remove('on'); return; }
+    mm.classList.add('on');
+    const w = mm.clientWidth, h = mm.clientHeight, d = 2;
+    if (!w) return;
+    if (mm.width !== w * d) { mm.width = w * d; mm.height = h * d; }
+    const ctx = mm.getContext('2d');
+    ctx.setTransform(d, 0, 0, d, 0, 0);
+    ctx.fillStyle = '#070b09'; ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(this.canvas, 0, 0, w, h);
+    const W = v.baseW * v.s, H = v.baseH * v.s;
+    ctx.strokeStyle = '#7dff9a'; ctx.lineWidth = 1.5;
+    ctx.strokeRect(-v.x / W * w + 1, -v.y / H * h + 1, Math.min(1, v.bw / W) * w - 2, Math.min(1, v.bh / H) * h - 2);
+  }
+
+  // Map position -> pixels inside the board, wherever the canvas sits or however it is zoomed
+  mapToBoard(px, py) {
+    const cv = this.canvas, r = cv.getBoundingClientRect(), b = cv.parentElement.getBoundingClientRect();
+    return { x: r.left - b.left + px * r.width / this.g.width, y: r.top - b.top + py * r.height / this.g.height, k: r.height / this.g.height };
+  }
+
+  // The part of the board where the map shows (the canvas can be centred, or zoomed past the board's edges)
+  visibleMap() {
+    const g = this.g, b = this.canvas.parentElement, a = this.mapToBoard(0, 0), z = this.mapToBoard(g.width, g.height);
+    return { L: Math.max(0, a.x), T: Math.max(0, a.y), R: Math.min(b.clientWidth, z.x), B: Math.min(b.clientHeight, z.y) };
   }
 
   setTool(tool) {
@@ -271,6 +418,7 @@ DD.UI = class {
         // Phones sideways: towers and sites open the side sheet instead, so skip the popup over the map
         if (!(this.compact && (tile.tower || tile.site || tile.hq))) this.inspect({ kind: 'tile', c, r });
       }
+      if (tile.tower || tile.site || tile.hq) this.revealAt(c, r);
       if (tile.tower) { this.select(tile.tower); return; }
       this.state.selected = null;
       this.state.selectedSite = tile.site || (tile.hq ? 'hq' : null);
@@ -349,6 +497,7 @@ DD.UI = class {
     this.renderModalState();
     this.renderInspect();
     this.renderConfirm();
+    this.drawMinimap();
     this.handsOff();
   }
 
@@ -400,12 +549,9 @@ DD.UI = class {
     el.hidden = false;
     // Position next to the thing, flipped to stay inside the map
     const p = ins.kind === 'drone' ? ins.drone : DD.Hex.center(ins.c, ins.r);
-    const cv = this.canvas, bw = cv.clientWidth, bh = cv.clientHeight;
-    const x = p.x * bw / g.width, y = p.y * bh / g.height;
-    const w = el.offsetWidth, h = el.offsetHeight;
-    const ox = cv.offsetLeft, oy = cv.offsetTop; // the canvas can be centred inside the board
-    el.style.left = ox + Math.max(6, Math.min(bw - w - 6, x - w / 2)) + 'px';
-    el.style.top = oy + (y > bh / 2 ? Math.max(6, y - h - 22) : Math.min(bh - h - 6, y + 22)) + 'px';
+    const q = this.mapToBoard(p.x, p.y), A = this.visibleMap(), w = el.offsetWidth, h = el.offsetHeight;
+    el.style.left = Math.max(A.L + 6, Math.min(A.R - w - 6, q.x - w / 2)) + 'px';
+    el.style.top = (q.y > (A.T + A.B) / 2 ? Math.max(A.T + 6, q.y - h - 22) : Math.min(A.B - h - 6, q.y + 22)) + 'px';
   }
 
   tileInfo(t) {

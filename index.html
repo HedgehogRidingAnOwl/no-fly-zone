@@ -42,7 +42,8 @@
     <canvas id="board" aria-label="Game map"></canvas>
     <div class="toast" id="toast" hidden></div>
     <div class="confirm" id="confirm" hidden></div>
-    <div class="rotate-hint" id="rotateHint">Turn your phone sideways to see the whole map. <button class="linkish" data-act="hiderotate">Got it</button></div>
+    <canvas class="minimap" id="minimap" aria-label="Minimap: tap to jump there"></canvas>
+    <button class="map-fit" id="mapFit" aria-label="Zoom out to the whole map" title="Whole map / zoom in">⤢</button>
     <div class="inspect" id="inspect" hidden></div>
   </section>
   <aside class="panel" id="panel" data-pane="build">
