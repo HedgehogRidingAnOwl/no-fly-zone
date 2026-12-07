@@ -86,12 +86,12 @@ DD.Render = class {
       } else if (t.terrain === 'rubble') { // broken concrete slabs
         for (let i = 0; i < 4; i++) {
           const bx = x + rng.range(-9, 9), by = y + rng.range(-8, 8), s = rng.range(2.5, 5), a = rng.range(0, 3);
-          ctx.fillStyle = i % 2 ? '#4a4540' : '#5b554e';
+          ctx.fillStyle = i % 2 ? '#686b70' : '#85888d';
           ctx.beginPath();
           for (let k = 0; k < 4; k++) { const aa = a + k * 1.57 + rng.range(-0.3, 0.3); ctx.lineTo(bx + Math.cos(aa) * s, by + Math.sin(aa) * s); }
           ctx.closePath(); ctx.fill();
         }
-        ctx.strokeStyle = '#6b5f50'; ctx.lineWidth = 1;
+        ctx.strokeStyle = '#a3a6aa'; ctx.lineWidth = 1;
         ctx.beginPath(); ctx.moveTo(x - 7, y + 2); ctx.lineTo(x + 6, y - 4); ctx.stroke();
       } else if (t.terrain === 'water') {
         ctx.strokeStyle = 'rgba(90,150,200,0.18)';
