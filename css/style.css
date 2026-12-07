@@ -78,6 +78,9 @@ h2 { font: 600 13px/1 'Chakra Petch', system-ui, sans-serif; letter-spacing: .02
 .tool.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .tool.poor .meta { color: var(--bad); }
 .tool.wide { grid-column: span 1; }
+.tool-split { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin: 4px 0 0; color: var(--quiet); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+.tool-split::before, .tool-split::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.tool-split::before { flex: 0 0 6px; }
 
 .supports { display: grid; gap: 6px; }
 .support { display: flex; justify-content: space-between; gap: 8px; align-items: center; text-align: left; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; min-height: 44px; }
@@ -412,6 +415,9 @@ h2 { font: 600 13px/1 'Chakra Petch', system-ui, sans-serif; letter-spacing: .02
   .tool .dot { width: 14px; height: 14px; }
   .tool .nm { font-size: 12px; }
   .tool .meta { font-size: 11px; white-space: normal; }
+  .tool-split { flex: none; flex-direction: row; margin: 0; padding: 0 2px; font-size: 10px; writing-mode: vertical-rl; transform: rotate(180deg); }
+  .tool-split::before, .tool-split::after { width: 1px; height: auto; }
+  .tool-split::before { flex: 1; }
 
   body.sel-open .panel .sel-card {
     display: block; position: fixed; left: 0; right: 0; bottom: 0; max-height: 62dvh; z-index: 7; overflow-y: auto; overscroll-behavior: contain;
