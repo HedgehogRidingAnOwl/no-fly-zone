@@ -279,7 +279,7 @@ DD.Fx = {
 DD.Fx.Audio = {
   ctx: null, master: null, noise: null, last: {}, voices: 0,
   // minimum gap between two of the same sound (ms), and whether it's combat noise
-  RULES: { gun: [45, 1], cannon: [90, 1], missile: [110, 1], pop: [55, 1], boom: [160, 1], thud: [180, 1], crack: [250, 1],
+  RULES: { gun: [45, 1], cannon: [90, 1], missile: [110, 1], rail: [120, 1], kite: [140, 1], pop: [55, 1], boom: [160, 1], thud: [180, 1], crack: [250, 1],
     lost: [300, 0], alarm: [700, 0], horn: [500, 0], clear: [500, 0], defeat: [1000, 0], build: [60, 0], upgrade: [80, 0], sell: [80, 0],
     road: [55, 0], support: [200, 0], tick: [40, 0] },
   init() {
@@ -314,7 +314,9 @@ DD.Fx.Audio = {
       this.seen.add(e);
       if (e.kind === 'tracer' && e.max < 0.1) this.play('gun');
       else if (e.kind === 'shell') this.play('cannon');
+      else if (e.kind === 'rail') this.play('rail');
     }
+    for (const k of g.kites) { if (this.seen.has(k)) continue; this.seen.add(k); this.play('kite'); }
     for (const p of g.projectiles) { if (this.seen.has(p)) continue; this.seen.add(p); this.play('missile'); }
   },
   play(name) {
@@ -353,6 +355,8 @@ DD.Fx.Audio = {
   // the sounds
   gun(t) { this.noiseSrc(t, 0.05, 'bandpass', 1600 + Math.random() * 600, 0, 1.2, this.env(t, 0.16, 0.002, 0.05)); },
   cannon(t) { const e = this.env(t, 0.22, 0.003, 0.18); this.noiseSrc(t, 0.18, 'lowpass', 900, 200, 0.7, e); this.tone(t, 'sine', 110, 45, 0.16, this.env(t, 0.18, 0.003, 0.15)); },
+  rail(t) { this.tone(t, 'sawtooth', 2400, 300, 0.12, this.env(t, 0.07, 0.002, 0.12)); this.noiseSrc(t, 0.3, 'bandpass', 3000, 500, 1.2, this.env(t, 0.2, 0.002, 0.28)); this.tone(t, 'sine', 90, 40, 0.25, this.env(t, 0.16, 0.003, 0.24)); },
+  kite(t) { this.tone(t, 'sawtooth', 180, 420, 0.35, this.env(t, 0.035, 0.05, 0.3)); this.noiseSrc(t, 0.3, 'highpass', 2500, 0, 0.7, this.env(t, 0.04, 0.03, 0.27)); },
   missile(t) { this.noiseSrc(t, 0.4, 'bandpass', 350, 2200, 2, this.env(t, 0.12, 0.04, 0.36)); },
   pop(t) { this.tone(t, 'triangle', 380 + Math.random() * 80, 90, 0.11, this.env(t, 0.10, 0.002, 0.1)); this.noiseSrc(t, 0.06, 'highpass', 1500, 0, 0.7, this.env(t, 0.06, 0.001, 0.05)); },
   boom(t) { this.noiseSrc(t, 0.7, 'lowpass', 700, 80, 0.8, this.env(t, 0.42, 0.004, 0.65)); this.tone(t, 'sine', 80, 32, 0.6, this.env(t, 0.32, 0.004, 0.55)); },

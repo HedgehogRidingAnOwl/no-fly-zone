@@ -194,6 +194,48 @@ DD.TOWERS = {
       ] },
     ],
   },
+  kitehawk: {
+    name: 'Kitehawk Hangar', role: 'Interceptor drone hangar', color: '#8fa8ff',
+    cost: 280, supply: 3, hp: 160, range: 0, dmg: 10, rate: 3, acc: 0.8, tracking: 0.5, kind: 'hangar',
+    hangar: { sorties: 3, maxAir: 2, gap: 1.5, speed: 3.2, endurance: 12, reach: 1.1 },
+    good: 'Drones anywhere on the map: kites chase leakers, flankers and Kestrels that slip past your guns', bad: 'Armor (its small rounds bounce off Mules and Sledges), and long waves: only a few sorties, rearmed between waves',
+    desc: 'No range circle. Launches interceptor drones ("kites") that hunt targets anywhere on the map, then fly home. A few sorties per wave; rearms between waves.',
+    paths: [
+      { name: 'Air Wing', tiers: [
+        { name: 'Extra airframes', cost: 150, desc: '+2 sorties per wave, 3 kites up at once', mods: { hangar: { sorties: 5, maxAir: 3 } } },
+        { name: 'Drop tanks', cost: 220, desc: 'Kites stay up 60% longer', mods: { hangar: { endurance: 19 } } },
+        { name: 'Hot-pit rearm', cost: 560, desc: '+3 sorties per wave (8), 4 kites up at once, launches twice as fast', mods: { hangar: { sorties: 8, maxAir: 4, gap: 0.75 } } },
+        { name: 'Swarm Carrier', cost: 3600, desc: 'Unlimited sorties, 6 kites up at once', mods: { hangar: { sorties: 999, maxAir: 6, gap: 0.5 } } },
+      ] },
+      { name: 'Strike Wing', tiers: [
+        { name: 'Heavier guns', cost: 150, desc: '+50% damage', mods: { dmgMul: 1.5 } },
+        { name: 'Hunter seekers', cost: 240, desc: '+15% accuracy, tracking 80%: evasive drones can\'t shake them', mods: { acc: 0.15, tracking: 0.8 } },
+        { name: 'Last-ditch dive', cost: 600, desc: 'Out of fuel, a kite dives into its target for 150 damage instead of flying home', mods: { hangar: { dive: 150 } } },
+        { name: 'Raptor Squadron', cost: 3900, desc: 'Kites deal x2.5 damage and their dives hit for 600', mods: { dmgMul: 2.5, hangar: { dive: 600 } } },
+      ] },
+    ],
+  },
+  longbow: {
+    name: 'Longbow Railgun', role: 'Electromagnetic railgun', color: '#e0e6ff',
+    cost: 380, supply: 4, hp: 170, range: 7, minRange: 1.5, dmg: 150, rate: 0.22, acc: 0.9, tracking: 0.5, kind: 'rail', vsHeavy: 1.5, vsSmall: 0.4,
+    charge: 1.2, rail: { width: 0.25, loss: 0.3 }, preferHeavy: true,
+    good: 'Heavy and armored drones (x1.5 damage): Lances, Mules, Sledges, Hivemothers. Lines of drones on a straight approach', bad: 'Small drones (x0.4: the slug passes straight through), swarms, drones within 1.5 hexes. Slow: charges 1.2s, then 4s to reload',
+    desc: 'Charges up, then fires a slug that pierces every drone on a line out to its full range. Each drone it passes through takes 25% off the rest. Goes for the healthiest drone by default.',
+    paths: [
+      { name: 'Penetrator', tiers: [
+        { name: 'Tungsten slugs', cost: 180, desc: '+40% damage', mods: { dmgMul: 1.4 } },
+        { name: 'Capacitor bank', cost: 300, desc: 'Reloads 35% faster, charges in 0.8s', mods: { rateMul: 1.35, charge: 0.8 } },
+        { name: 'Sabot core', cost: 650, desc: 'x1.5 more vs heavy drones, and the slug keeps full power through every drone', mods: { vsHeavy: 1.5, rail: { loss: 0 } } },
+        { name: 'Kingbreaker', cost: 4500, desc: 'Damage x2.5', mods: { dmgMul: 2.5 } },
+      ] },
+      { name: 'Overcharge', tiers: [
+        { name: 'Longer rails', cost: 180, desc: '+2 range', mods: { range: 2 } },
+        { name: 'Wide bore', cost: 280, desc: 'Hits a line 70% wider, no minimum range', mods: { rail: { width: 0.5 }, setMinRange: 0 } },
+        { name: 'Plasma wake', cost: 620, desc: 'The shot leaves a burning line for 2.5s: 35 damage/s to anything crossing it (ignores armor)', mods: { rail: { wake: { dps: 35, time: 2.5 } } } },
+        { name: 'Horizon Line', cost: 4200, desc: 'Range 14, the slug flies on to the edge of the map, reloads 40% faster', mods: { setRange: 14, rateMul: 1.4, rail: { full: true } } },
+      ] },
+    ],
+  },
   staticveil: {
     name: 'Static Veil EW', role: 'Electronic warfare jammer', color: '#c69bff',
     cost: 250, supply: 3, hp: 150, range: 3.5, kind: 'jammer', jam: { slow: 0.3, evMul: 0.5 },

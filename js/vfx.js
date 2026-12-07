@@ -136,6 +136,13 @@ DD.Vfx = {
       this.smoke(e.x, e.y, e.r * (flak ? 0.35 : 0.4), e.r * (flak ? 0.9 : 1), flak ? 0.9 : 0.6, flak ? 32 : 120, flak ? 0.42 : 0.3);
       if (flak && !low) this.sparks(e.x, e.y, 3, '#ffb35c', 140, 0.12);
     }
+    // railgun shots throw sparks along the line, and a puff where the slug leaves the barrel
+    for (const e of g.effects) {
+      if (e.kind !== 'rail' || this.seen.has(e)) continue;
+      this.seen.add(e);
+      this.smoke(e.x1, e.y1, 2, 6, 0.6, 200, 0.3);
+      if (!low) for (let i = 0; i < 6; i++) { const f = Math.random(); this.sparks(e.x1 + (e.x2 - e.x1) * f, e.y1 + (e.y2 - e.y1) * f, 1, '#c8d4ff', 90, 0.1); }
+    }
     // damaged sites smoke, then burn; fallen ones smoulder
     for (const s of g.map.sites) {
       const st = this.siteState(s);

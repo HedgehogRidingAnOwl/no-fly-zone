@@ -3,7 +3,7 @@ const vm = require('vm'), fs = require('fs');
 function load() {
   const ctx = { console, Math, Date, performance: { now: () => 0 } }; ctx.window = ctx; vm.createContext(ctx);
   for (const f of ['data', 'rng', 'hex', 'map', 'network', 'towers', 'drones', 'crews', 'game'])
-    vm.runInContext(fs.readFileSync(`/home/user/drone-defense/js/${f}.js`, 'utf8'), ctx, { filename: f + '.js' });
+    vm.runInContext(fs.readFileSync(`${__dirname}/../js/${f}.js`, 'utf8'), ctx, { filename: f + '.js' });
   return ctx.DD;
 }
 const DD = load();

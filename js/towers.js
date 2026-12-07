@@ -3,7 +3,7 @@
 
 DD.Towers = (function () {
   const ADD = ['range', 'acc'];
-  const MUL = ['dmgMul', 'rateMul', 'vsRotor', 'vsFixed', 'vsHeavy', 'splashMul'];
+  const MUL = ['dmgMul', 'rateMul', 'vsRotor', 'vsFixed', 'vsHeavy', 'vsSmall', 'splashMul'];
 
   function applyMods(s, mods) {
     for (const k in mods) {
@@ -26,7 +26,8 @@ DD.Towers = (function () {
       kind: def.kind, range: def.range, minRange: def.minRange || 0,
       dmg: def.dmg || 0, rate: def.rate || 0, acc: def.acc || 0, tracking: def.tracking || 0,
       splash: def.splash || 0, targets: 1, salvo: 1,
-      dmgMul: 1, rateMul: 1, vsRotor: def.vsRotor || 1, vsFixed: def.vsFixed || 1, vsHeavy: def.vsHeavy || 1, splashMul: 1,
+      dmgMul: 1, rateMul: 1, vsRotor: def.vsRotor || 1, vsFixed: def.vsFixed || 1, vsHeavy: def.vsHeavy || 1, vsSmall: def.vsSmall || 1, splashMul: 1,
+      hangar: def.hangar ? { ...def.hangar } : null, rail: def.rail ? { ...def.rail } : null, charge: def.charge || 0, preferHeavy: !!def.preferHeavy,
       preferBig: !!def.preferBig, noSmall: !!def.noSmall, heat: def.heat ? { ...def.heat } : null, jam: def.jam ? { ...def.jam } : null,
       accNear: def.accNear || 1, accFar: def.accFar || 1, trackNear: def.trackNear || 0, lockOn: def.lockOn || null,
       aura: def.aura ? { ...def.aura } : null, repair: def.repair ? { ...def.repair } : null,
@@ -44,6 +45,7 @@ DD.Towers = (function () {
   function damageMul(s, d) {
     let m = d.def.frame === 'rotor' ? s.vsRotor : s.vsFixed;
     if (d.def.size === 'heavy') m *= s.vsHeavy;
+    else if (d.def.size === 'small') m *= s.vsSmall;
     return m;
   }
 
@@ -76,6 +78,9 @@ DD.Towers = (function () {
     else if (t.stats.preferBig) {
       const apparent = (d) => (d.def.looksLike && !g.radarOnline()) ? DD.DRONES[d.def.looksLike].hp : d.maxHp;
       list.sort((a, b) => (b.def.frame === 'fixed') - (a.def.frame === 'fixed') || apparent(b) - apparent(a));
+    } else if (t.stats.preferHeavy) { // railguns: the healthiest drone (decoys still look like Lances)
+      const apparent = (d) => (d.def.looksLike && !g.radarOnline()) ? DD.DRONES[d.def.looksLike].hp : d.maxHp;
+      list.sort((a, b) => apparent(b) - apparent(a) || a.goalDist - b.goalDist);
     } else {
       list.sort((a, b) => a.goalDist - b.goalDist); // closest to hitting its target first
     }
@@ -140,7 +145,7 @@ DD.Towers = (function () {
     });
   }
 
-  const isCombat = (t) => ['gun', 'flak', 'missile', 'jammer'].includes(t.stats.kind);
+  const isCombat = (t) => ['gun', 'flak', 'missile', 'jammer', 'rail', 'hangar'].includes(t.stats.kind);
 
   // Overseer crits: roll once per shot. Returns the crit (with its multiplier and effects) or null.
   function rollCrit(t, g) {
@@ -165,8 +170,10 @@ DD.Towers = (function () {
     if (!t.supplied || t.jammedUntil > g.time) return;
     const s = t.stats;
 
+    if (s.kind === 'rail') updateRail(t, dt, g);
+    else if (s.kind === 'hangar') updateHangar(t, dt, g);
     // Laser: continuous beam that ramps up while it holds one target. Never misses.
-    if (s.laser) {
+    else if (s.laser) {
       let d = t.beamTarget;
       if (!d || d.dead || d.hijacked || dist(t, d) > t.range) {
         d = candidates(t, g, t.range)[0] || null;
@@ -301,5 +308,152 @@ DD.Towers = (function () {
     p.angle = Math.atan2(dy, dx);
   }
 
-  return { computeStats, updateTower, updateProjectile, applyMods, isCombat };
+  // ---------- Longbow Railgun ----------
+  // Reloads, then picks a target and charges (the charge line tracks it). When the charge is full the
+  // slug flies along the line through the target and on to full range, hitting every drone on that line.
+  function updateRail(t, dt, g) {
+    const s = t.stats;
+    if (t.charging) {
+      let d = t.railTarget;
+      if (!d || d.dead || d.hijacked || dist(t, d) > t.range * 1.15) {
+        d = t.railTarget = candidates(t, g, t.range)[0] || null;
+        if (!d) { t.charging = false; t.chargeT = 0; return; } // nothing left: hold the reload, try again next step
+      }
+      t.chargeT += dt;
+      t.railAim = Math.atan2(d.y - t.y, d.x - t.x);
+      if (t.chargeT >= s.charge) {
+        fireRail(t, d, g);
+        t.charging = false; t.chargeT = 0; t.railTarget = null;
+        t.cd = 1 / s.rate;
+      }
+      return;
+    }
+    t.cd -= dt;
+    if (t.cd > 0) return;
+    t.cd = 0;
+    const d = candidates(t, g, t.range)[0];
+    if (d) { t.charging = true; t.chargeT = 0; t.railTarget = d; t.railAim = Math.atan2(d.y - t.y, d.x - t.x); }
+  }
+
+  function fireRail(t, target, g) {
+    const s = t.stats, R = s.rail, U = g.U;
+    const ang = Math.atan2(target.y - t.y, target.x - t.x), ux = Math.cos(ang), uy = Math.sin(ang);
+    // How far the slug flies: full range, or (Horizon Line) on to the edge of the map
+    let len = t.range;
+    if (R.full) {
+      const lim = (p, v, max) => v > 0 ? (max - p) / v : v < 0 ? -p / v : Infinity;
+      len = Math.max(t.range, Math.min(lim(t.x, ux, g.width), lim(t.y, uy, g.height)));
+    }
+    const half = R.width * U;
+    const hits = [];
+    for (const d of g.drones) {
+      if (d.dead || d.hijacked) continue;
+      const dx = d.x - t.x, dy = d.y - t.y, along = dx * ux + dy * uy;
+      if (along < 0 || along > len) continue;
+      if (Math.abs(dx * uy - dy * ux) > half && d !== target) continue;
+      hits.push([along, d]);
+    }
+    hits.sort((a, b) => a[0] - b[0] || a[1].id - b[1].id);
+    const c = rollCrit(t, g);
+    let power = 1;
+    for (const [, d] of hits) {
+      if (d.dead) continue;
+      if (g.rng.random() >= hitChance(t.acc, s.tracking, d, g)) continue; // dodged the slug
+      g.damageDrone(d, s.dmg * t.dmgBonus * damageMul(s, d) * power * (c ? c.mult : 1), t);
+      applyCrit(c, d, g);
+      power *= 1 - R.loss;
+    }
+    const x2 = t.x + ux * len, y2 = t.y + uy * len;
+    g.effects.push({ kind: 'rail', x1: t.x, y1: t.y, x2, y2, life: 0.4, max: 0.4, color: t.def.color, wide: half });
+    if (R.wake) g.clouds.push({ x: t.x, y: t.y, x2, y2, r: Math.max(half, 0.3 * U), dps: R.wake.dps, life: R.wake.time, max: R.wake.time, from: t, line: true });
+  }
+
+  // ---------- Kitehawk Hangar ----------
+  // Launches interceptor drones ("kites") that hunt anywhere on the map. Each wave the hangar has a
+  // fixed number of sorties (rearmed when the next wave starts). A kite flies until its fuel runs out,
+  // then flies home (or, with Last-ditch dive, rams its target).
+  function updateHangar(t, dt, g) {
+    const H = t.stats.hangar;
+    t.launchCd = (t.launchCd || 0) - dt;
+    if (g.phase !== 'wave' || t.launchCd > 0) return;
+    t.launchCd = 0;
+    if ((t.sortiesUsed || 0) >= H.sorties) return;
+    let up = 0;
+    for (const k of g.kites) if (k.from === t && !k.dead) up++;
+    if (up >= H.maxAir) return;
+    const prey = kiteTarget({ x: t.x, y: t.y, from: t }, g);
+    if (!prey) return;
+    t.sortiesUsed = (t.sortiesUsed || 0) + 1;
+    t.launchCd = H.gap;
+    g.kites.push({ from: t, x: t.x, y: t.y, target: prey, fuel: H.endurance, cd: 0, homing: false, angle: Math.atan2(prey.y - t.y, prey.x - t.x), trail: [] });
+  }
+
+  // Kites use their hangar's targeting mode, measured from the kite. They spread out: a drone another
+  // kite is already chasing is only picked if nothing else is left.
+  function kiteTarget(k, g) {
+    const mode = k.from.priority || 'auto';
+    const taken = new Set();
+    for (const o of g.kites) if (o !== k && !o.dead && o.target) taken.add(o.target);
+    let best = null, bestScore = Infinity;
+    for (const d of g.drones) {
+      if (d.dead || d.hijacked) continue;
+      const dd = dist(k, d);
+      const score = (taken.has(d) ? 1e7 : 0) + (mode === 'strong' ? -d.hp : mode === 'weak' ? d.hp : mode === 'far' ? -dd : mode === 'close' ? dd : d.goalDist + dd * 0.5);
+      if (score < bestScore) { bestScore = score; best = d; }
+    }
+    return best;
+  }
+
+  function updateKite(k, dt, g) {
+    const t = k.from, H = t.stats.hangar, U = g.U, speed = H.speed * U;
+    if (t.dead) { k.dead = true; return; }
+    k.trail.push([k.x, k.y]);
+    if (k.trail.length > 6) k.trail.shift();
+    let goal;
+    if (!k.homing) {
+      k.fuel -= dt;
+      let d = k.target;
+      if (!d || d.dead || d.hijacked) d = k.target = kiteTarget(k, g);
+      if (k.fuel <= 0) {
+        if (H.dive && d && dist(k, d) <= 2.5 * U) { // dive: ram the target with what's left of the kite
+          g.damageDrone(d, H.dive * t.dmgBonus * (d.def.boss ? 0.5 : 1), t);
+          g.explode(d.x, d.y, 14);
+          k.dead = true;
+          return;
+        }
+        k.homing = true;
+      } else if (!d) k.homing = true;
+      if (!k.homing) {
+        goal = d;
+        const dd = dist(k, d);
+        k.cd -= dt;
+        if (dd <= H.reach * U && k.cd <= 0 && t.supplied !== false) {
+          const hit = g.rng.random() < hitChance(t.acc, t.stats.tracking, d, g);
+          if (g.effects.length < 500) g.effects.push({ kind: 'tracer', x1: k.x, y1: k.y, x2: d.x + (hit ? 0 : g.rng.range(-6, 6)), y2: d.y + (hit ? 0 : g.rng.range(-6, 6)), life: 0.07, max: 0.07, color: t.def.color });
+          if (hit) {
+            const c = rollCrit(t, g);
+            g.damageDrone(d, t.stats.dmg * t.dmgBonus * damageMul(t.stats, d) * (c ? c.mult : 1), t);
+            applyCrit(c, d, g);
+          }
+          k.cd = 1 / t.stats.rate;
+        }
+        if (dd <= H.reach * U * 0.6) { k.angle = Math.atan2(d.y - k.y, d.x - k.x); return; } // close enough: hold position on it
+      }
+    }
+    if (k.homing) goal = t;
+    const dx = goal.x - k.x, dy = goal.y - k.y, dd = Math.hypot(dx, dy);
+    if (k.homing && dd <= speed * dt + 2) { k.dead = true; return; } // landed
+    k.angle = Math.atan2(dy, dx);
+    const step = Math.min(dd, speed * dt);
+    k.x += dx / (dd || 1) * step; k.y += dy / (dd || 1) * step;
+  }
+
+  // Distance from a point to the segment (c.x, c.y)-(c.x2, c.y2): Plasma wake lines
+  function segDist(p, c) {
+    const vx = c.x2 - c.x, vy = c.y2 - c.y, L2 = vx * vx + vy * vy || 1;
+    const k = Math.max(0, Math.min(1, ((p.x - c.x) * vx + (p.y - c.y) * vy) / L2));
+    return Math.hypot(p.x - (c.x + vx * k), p.y - (c.y + vy * k));
+  }
+
+  return { computeStats, updateTower, updateProjectile, updateKite, segDist, applyMods, isCombat };
 })();

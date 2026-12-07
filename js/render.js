@@ -434,6 +434,15 @@ DD.Render = class {
 
   drawClouds(ctx) {
     for (const c of this.g.clouds) {
+      if (c.line) { // Longbow plasma wake: a glowing band along the shot's line
+        const a = c.life / c.max;
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(c.x2, c.y2);
+        ctx.strokeStyle = `rgba(150,120,255,${(0.22 * a).toFixed(3)})`; ctx.lineWidth = c.r * 2; ctx.stroke();
+        if (!this.lowFx()) { ctx.strokeStyle = `rgba(220,200,255,${(0.35 * a * (0.8 + Math.random() * 0.4)).toFixed(3)})`; ctx.lineWidth = 2; ctx.stroke(); }
+        ctx.restore();
+        continue;
+      }
       ctx.fillStyle = `rgba(200,190,170,${0.25 * c.life / c.max})`;
       ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2); ctx.fill();
     }
@@ -461,6 +470,16 @@ DD.Render = class {
         ctx.beginPath(); ctx.arc(d.x, d.y, 6 * fl, 0, Math.PI * 2); ctx.fill(); // burn point on the drone
         ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(d.x, d.y, 1.8, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+      // railgun charging: a thin aiming line that brightens as the charge fills
+      if (t.charging && t.railTarget && !t.wrecked && t.stats.charge) {
+        const k = Math.min(1, t.chargeT / t.stats.charge), a = t.railAim || 0, len = Math.min(t.range, 2000);
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len);
+        ctx.strokeStyle = `rgba(200,215,255,${(0.08 + 0.3 * k).toFixed(3)})`; ctx.lineWidth = 1; ctx.setLineDash([4, 4]); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = `rgba(190,210,255,${(0.25 + 0.5 * k).toFixed(3)})`;
+        ctx.beginPath(); ctx.arc(x + Math.cos(a) * 10, y + Math.sin(a) * 10, 2 + 3 * k * (this.lowFx() ? 1 : 0.85 + Math.random() * 0.3), 0, Math.PI * 2); ctx.fill();
         ctx.restore();
       }
       if (t.wrecked) { // charred wreck waiting for engineers
@@ -697,6 +716,19 @@ DD.Render = class {
       ctx.fillStyle = missile ? '#ffffff' : '#a6ff8c';
       ctx.beginPath(); ctx.arc(p.x, p.y, missile ? 2.2 : 3, 0, Math.PI * 2); ctx.fill();
     }
+    // Kitehawk kites: small delta-wing interceptors in their hangar's colour, with a short exhaust trail
+    const low = this.lowFx();
+    for (const k of g.kites) {
+      const col = k.from.def.color;
+      if (!low && k.trail.length > 1) {
+        ctx.strokeStyle = 'rgba(170,190,255,0.35)'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); k.trail.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.lineTo(k.x, k.y); ctx.stroke();
+      }
+      ctx.save(); ctx.translate(k.x, k.y); ctx.rotate(k.angle || 0);
+      ctx.fillStyle = col; ctx.strokeStyle = '#0f1820'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(-4, 4.5); ctx.lineTo(-2, 0); ctx.lineTo(-4, -4.5); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
     for (const j of g.jets) {
       ctx.save();
       ctx.translate(j.x, j.y);
@@ -761,6 +793,13 @@ DD.Render = class {
         ctx.beginPath(); ctx.arc(e.x, e.y, r, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = `rgba(255,240,205,${(a * a * 0.85).toFixed(3)})`;
         ctx.beginPath(); ctx.arc(e.x, e.y, r * 0.45, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      } else if (e.kind === 'rail') { // railgun slug: a white-hot line with a wide glow that fades out
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(e.x1, e.y1); ctx.lineTo(e.x2, e.y2);
+        if (!this.lowFx()) { ctx.strokeStyle = `rgba(150,170,255,${(a * 0.25).toFixed(3)})`; ctx.lineWidth = Math.max(6, e.wide * 2) * (1.4 - a * 0.4); ctx.stroke(); }
+        ctx.strokeStyle = `rgba(200,215,255,${(a * 0.6).toFixed(3)})`; ctx.lineWidth = 3; ctx.stroke();
+        ctx.strokeStyle = `rgba(255,255,255,${(a * a).toFixed(3)})`; ctx.lineWidth = 1.2; ctx.stroke();
         ctx.restore();
       } else if (e.kind === 'ring') {
         ctx.strokeStyle = e.color; ctx.globalAlpha = a; ctx.lineWidth = 2;
