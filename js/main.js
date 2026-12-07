@@ -41,6 +41,7 @@ DD.App = class {
     this.last = now;
     this.acc += real * this.speed;
     let steps = 0;
+    if (DD.Vfx) DD.Vfx.update(this.game, this.speed); // visual effects only: smoke, fires, debris
     while (this.acc >= step && steps < 40) { this.game.update(step); this.acc -= step; steps++; }
     if (steps === 40) this.acc = 0; // fell behind: drop the backlog rather than spiral
     if (DD.Online) DD.Online.maybeSave(this.game); // auto-save once each wave ends (signed-in players)
@@ -53,7 +54,7 @@ DD.App = class {
 };
 
 // Start once the page is ready (works whether or not the DOM has already loaded).
-const boot = () => { if (DD.Fx) DD.Fx.init(); DD.app = new DD.App(); if (DD.Online) DD.Online.init(); };
+const boot = () => { if (DD.Fx) DD.Fx.init(); if (DD.Vfx) DD.Vfx.hook(); DD.app = new DD.App(); if (DD.Online) DD.Online.init(); };
 // Installable app: the service worker caches the game for offline play (only on the real site, not inside an embed).
 if ('serviceWorker' in navigator && window.self === window.top && /^https:|^http:\/\/localhost/.test(location.href))
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(e => console.warn('Offline mode unavailable:', e)));

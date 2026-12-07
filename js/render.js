@@ -59,35 +59,68 @@ DD.Render = class {
     ctx.scale(this.dpr, this.dpr);
     ctx.fillStyle = '#0b120e';
     ctx.fillRect(0, 0, g.width, g.height);
+    // A separate generator just for looks (never the game's own random streams), seeded so a map always looks the same.
     const rng = DD.RNG(g.seed + 99);
-    const S = DD.Hex.size;
+    const S = DD.Hex.size, TAU = Math.PI * 2;
     for (const t of g.map.tiles) {
       const { x, y } = t.pos;
       this.hexPath(ctx, x, y, S + 0.5);
       ctx.fillStyle = DD.TERRAIN[t.terrain].color;
       ctx.fill();
+      // subtle tile-to-tile variety in brightness, so big fields don't look like wallpaper
+      const v = rng.range(-1, 1);
+      ctx.fillStyle = v > 0 ? `rgba(220,235,190,${(v * 0.035).toFixed(3)})` : `rgba(0,0,0,${(-v * 0.09).toFixed(3)})`;
+      ctx.fill();
+      if (t.terrain === 'hills') { // light from the top left: lit slope, shaded slope
+        const gr = ctx.createLinearGradient(x - S * 0.7, y - S * 0.7, x + S * 0.7, y + S * 0.7);
+        gr.addColorStop(0, 'rgba(255,240,200,0.08)'); gr.addColorStop(0.5, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.2)');
+        ctx.fillStyle = gr; ctx.fill();
+      } else if (t.terrain === 'water') {
+        const gr = ctx.createRadialGradient(x, y, 2, x, y, S);
+        gr.addColorStop(0, 'rgba(0,10,30,0.25)'); gr.addColorStop(1, 'rgba(60,120,170,0.06)');
+        ctx.fillStyle = gr; ctx.fill();
+      }
       ctx.strokeStyle = 'rgba(160,200,170,0.07)';
       ctx.lineWidth = 1;
       ctx.stroke();
-      if (t.terrain === 'forest') {
-        ctx.fillStyle = '#244a2f';
-        for (let i = 0; i < 4; i++) {
-          ctx.beginPath();
-          ctx.arc(x + rng.range(-9, 9), y + rng.range(-8, 8), rng.range(2.5, 4.5), 0, Math.PI * 2);
-          ctx.fill();
+      if (t.terrain === 'forest') { // tree crowns with a shadow and a sunlit edge
+        for (let i = 0; i < 5; i++) {
+          const cx = x + rng.range(-9, 9), cy = y + rng.range(-8, 8), r = rng.range(2.3, 4.3);
+          ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.arc(cx + 1.2, cy + 1.5, r, 0, TAU); ctx.fill();
+          ctx.fillStyle = rng.random() < 0.5 ? '#244a2f' : '#21432b'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.fill();
+          ctx.fillStyle = 'rgba(120,180,110,0.16)'; ctx.beginPath(); ctx.arc(cx - r * 0.3, cy - r * 0.3, r * 0.5, 0, TAU); ctx.fill();
         }
-      } else if (t.terrain === 'hills') {
-        ctx.strokeStyle = '#4a4c37';
-        ctx.lineWidth = 1.5;
+      } else if (t.terrain === 'hills') { // two humps: sunlit left face, shaded right face
         for (let i = 0; i < 2; i++) {
-          const hx = x + rng.range(-7, 7), hy = y + rng.range(-5, 6);
-          ctx.beginPath(); ctx.moveTo(hx - 6, hy + 3); ctx.lineTo(hx, hy - 3); ctx.lineTo(hx + 6, hy + 3); ctx.stroke();
+          const hx = x + rng.range(-7, 7), hy = y + rng.range(-5, 6), w = rng.range(5, 7), h = rng.range(3.5, 5);
+          ctx.fillStyle = '#3c3f2e'; ctx.beginPath(); ctx.moveTo(hx - w, hy + 3); ctx.quadraticCurveTo(hx - w * 0.4, hy - h, hx, hy - h + 0.5); ctx.lineTo(hx + 0.5, hy + 3); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = '#23251b'; ctx.beginPath(); ctx.moveTo(hx + w, hy + 3); ctx.quadraticCurveTo(hx + w * 0.4, hy - h, hx, hy - h + 0.5); ctx.lineTo(hx + 0.5, hy + 3); ctx.closePath(); ctx.fill();
+          ctx.strokeStyle = 'rgba(200,190,140,0.18)'; ctx.lineWidth = 0.8;
+          ctx.beginPath(); ctx.moveTo(hx - w, hy + 3); ctx.quadraticCurveTo(hx - w * 0.4, hy - h, hx, hy - h + 0.5); ctx.stroke();
         }
       } else if (t.terrain === 'water') {
         ctx.strokeStyle = 'rgba(90,150,200,0.18)';
         ctx.lineWidth = 1;
-        const wy = y + rng.range(-5, 5);
-        ctx.beginPath(); ctx.moveTo(x - 8, wy); ctx.quadraticCurveTo(x - 4, wy - 3, x, wy); ctx.quadraticCurveTo(x + 4, wy + 3, x + 8, wy); ctx.stroke();
+        for (let i = 0; i < 2; i++) {
+          const wx = x + rng.range(-4, 4), wy = y + rng.range(-6, 6);
+          ctx.beginPath(); ctx.moveTo(wx - 7, wy); ctx.quadraticCurveTo(wx - 3.5, wy - 2.5, wx, wy); ctx.quadraticCurveTo(wx + 3.5, wy + 2.5, wx + 7, wy); ctx.stroke();
+        }
+      } else if (t.terrain === 'plains') {
+        if (rng.random() < 0.35) { // scrub: low dark bushes
+          for (let i = 0; i < 4; i++) {
+            const bx = x + rng.range(-10, 10), by = y + rng.range(-9, 9), r = rng.range(1, 2);
+            ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.arc(bx + 0.6, by + 0.8, r, 0, TAU); ctx.fill();
+            ctx.fillStyle = '#2a3a26'; ctx.beginPath(); ctx.arc(bx, by, r, 0, TAU); ctx.fill();
+          }
+        } else { // grass: a few faint tufts
+          ctx.strokeStyle = 'rgba(150,190,120,0.13)'; ctx.lineWidth = 0.8;
+          ctx.beginPath();
+          for (let i = 0; i < 5; i++) {
+            const gx = x + rng.range(-10, 10), gy = y + rng.range(-9, 9);
+            ctx.moveTo(gx - 1.5, gy - 2); ctx.lineTo(gx, gy); ctx.lineTo(gx + 1.5, gy - 2.2);
+          }
+          ctx.stroke();
+        }
       }
     }
     // Attack edge warning band
@@ -116,21 +149,96 @@ DD.Render = class {
     const w2 = DD.CONFIG.secondEdgeWave;
     if (g.wave >= w2 - 3) this.edgeBand(ctx, g.secondEdge(), g.secondEdgeActive(g.wave + (g.phase === 'wave' ? 0 : 1)) ? 0.35 : 0.12);
 
-    if (g.mods.night && g.phase === 'wave') { // night wave: darken the map so the accuracy penalty is no surprise
-      ctx.fillStyle = 'rgba(8, 14, 48, 0.38)'; ctx.fillRect(0, 0, g.width, g.height);
-    }
+    // Night waves fade in and out instead of snapping
+    const now = performance.now(), fdt = Math.min(0.1, (now - (this.lastDraw || now)) / 1000);
+    this.lastDraw = now;
+    const nightGoal = g.mods.night && g.phase === 'wave' ? 1 : 0;
+    this.nightK = this.nightK === undefined || this.nightGame !== g ? nightGoal : this.nightK + Math.sign(nightGoal - this.nightK) * Math.min(Math.abs(nightGoal - this.nightK), fdt / 1.2);
+    this.nightGame = g;
+    this.fxClock = DD.Vfx ? DD.Vfx.clock : g.time;
+
     this.drawRoads(ctx, ui);
+    if (this.nightK > 0) this.drawNight(ctx);
     this.drawJammerAuras(ctx);
     if (DD.Fx) DD.Fx.drawOverlay(this, ctx); // optional supply / coverage overlay
     this.drawSites(ctx);
+    if (DD.Vfx) DD.Vfx.draw(ctx, g, 'low'); // smoke from burning sites and wrecks, landed debris
     this.drawClouds(ctx);
+    if (this.nightK > 0) this.drawSearchlights(ctx, fdt);
     this.drawTowers(ctx, ui);
     this.drawCrews(ctx);
     this.drawDrones(ctx);
     this.drawProjectiles(ctx);
     this.drawEffects(ctx);
+    if (DD.Vfx) DD.Vfx.draw(ctx, g, 'high'); // explosions, debris, flak and missile smoke
+    if (this.nightK > 0) this.drawNightBadge(ctx);
     if (DD.Fx) DD.Fx.drawFloaters(ctx); // damage numbers
     this.drawHover(ctx, ui);
+  }
+
+  lowFx() { return !!(DD.Fx && DD.Fx.set && DD.Fx.set.reducedFx); }
+
+  // ---------- night ----------
+  // Darkens the ground (roads included) but nothing drawn after it: sites, towers and drones stay clear.
+  drawNight(ctx) {
+    const g = this.g, k = this.nightK;
+    if (!this.vignette || this.vignetteFor !== g) {
+      const v = ctx.createRadialGradient(g.width / 2, g.height / 2, Math.min(g.width, g.height) * 0.3, g.width / 2, g.height / 2, Math.hypot(g.width, g.height) / 2);
+      v.addColorStop(0, 'rgba(2,4,16,0)'); v.addColorStop(1, 'rgba(2,4,16,0.45)');
+      this.vignette = v; this.vignetteFor = g;
+    }
+    ctx.save();
+    ctx.globalAlpha = k;
+    ctx.fillStyle = 'rgba(6,10,32,0.55)'; ctx.fillRect(0, 0, g.width, g.height);
+    ctx.fillStyle = this.vignette; ctx.fillRect(0, 0, g.width, g.height);
+    ctx.restore();
+  }
+
+  // Each combat tower sweeps a searchlight. With a drone in range it swings onto it, but at night it
+  // can't hold it steady: the wobble is the -20% accuracy you see in the tower stats.
+  drawSearchlights(ctx, fdt) {
+    const g = this.g, k = this.nightK, low = this.lowFx(), clk = this.fxClock;
+    const aims = this.aims || (this.aims = new WeakMap());
+    const live = g.drones.filter(d => !d.dead);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const t of g.towers) {
+      if (t.wrecked || !t.supplied || !(DD.Towers.isCombat(t) || t.stats.laser) || !(t.range > 0)) continue;
+      let tgt = null, bd = Math.min(t.range, 2000);
+      for (const d of live) { const dd = Math.hypot(d.x - t.x, d.y - t.y); if (dd < bd) { bd = dd; tgt = d; } }
+      if (!tgt && low) continue; // reduced effects: no idle sweeping
+      let st = aims.get(t);
+      if (!st) { st = { a: (t.c * 1.7 + t.r * 2.3) % (Math.PI * 2), ph: Math.random() * 10 }; aims.set(t, st); }
+      let want;
+      if (tgt) want = Math.atan2(tgt.y - t.y, tgt.x - t.x) + (low ? 0.08 : Math.sin(clk * 2.1 + st.ph) * 0.15 + Math.sin(clk * 5.3 + st.ph * 2) * 0.06);
+      else want = st.a + 0.5 * (DD.app ? DD.app.speed : 1) * fdt;
+      let da = want - st.a; da = Math.atan2(Math.sin(da), Math.cos(da));
+      st.a += da * (tgt ? Math.min(1, fdt * 7) : 1);
+      const len = tgt ? Math.min(t.range, bd + 16) : Math.min(t.range, 2000) * 0.5, half = 0.16;
+      const alpha = (tgt ? 0.15 : 0.06) * k;
+      const gr = ctx.createLinearGradient(t.x, t.y, t.x + Math.cos(st.a) * len, t.y + Math.sin(st.a) * len);
+      gr.addColorStop(0, `rgba(255,244,205,${(alpha * 1.4).toFixed(3)})`); gr.addColorStop(1, 'rgba(255,244,205,0)');
+      ctx.fillStyle = gr;
+      ctx.beginPath(); ctx.moveTo(t.x, t.y); ctx.arc(t.x, t.y, len, st.a - half, st.a + half); ctx.closePath(); ctx.fill();
+      if (tgt) { // pool of light where the beam lands
+        const px = t.x + Math.cos(st.a) * (len - 12), py = t.y + Math.sin(st.a) * (len - 12);
+        ctx.fillStyle = `rgba(255,244,205,${(0.08 * k).toFixed(3)})`;
+        ctx.beginPath(); ctx.arc(px, py, 10, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  drawNightBadge(ctx) {
+    const g = this.g, k = this.nightK, txt = `☾ NIGHT · towers -${Math.round(DD.CONFIG.nightAccLoss * 100)}% accuracy · bounties x2`;
+    ctx.save();
+    ctx.globalAlpha = k;
+    ctx.font = '600 10px "Chakra Petch", system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const w = ctx.measureText(txt).width + 18, x = g.width / 2, y = 14;
+    ctx.fillStyle = 'rgba(8,12,34,0.8)'; ctx.strokeStyle = 'rgba(150,170,255,0.45)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - w / 2, y - 9, w, 18, 9) : ctx.rect(x - w / 2, y - 9, w, 18); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#c8d2ff'; ctx.fillText(txt, x, y + 0.5);
+    ctx.restore();
   }
 
   // Which network links to draw. Every pair of neighbouring network tiles (roads, sites, HQ) is a link, except
@@ -140,7 +248,7 @@ DD.Render = class {
     const g = this.g, { cols, tiles } = g.map, carries = DD.Network.carries;
     let sig = '';
     for (let i = 0; i < tiles.length; i++) if (carries(tiles[i])) sig += i + ',';
-    if (sig === this.linkSig) return this.links;
+    if (sig === this.linkSig && this.linkGame === g) return this.links; // a new run (even on the same seed) has new tiles
     const idx = (t) => t.r * cols + t.c, nb = new Map();
     for (const t of tiles) {
       if (!carries(t)) continue;
@@ -169,7 +277,7 @@ DD.Render = class {
       }
     }
     this.links = [...edges].filter(([k]) => !dropped.has(k)).map(([, e]) => e);
-    this.linkSig = sig;
+    this.linkSig = sig; this.linkGame = g;
     return this.links;
   }
 
@@ -185,10 +293,15 @@ DD.Render = class {
       ctx.beginPath(); ctx.moveTo(t.pos.x - 4, t.pos.y - 4); ctx.lineTo(t.pos.x + 4, t.pos.y + 4);
       ctx.moveTo(t.pos.x + 4, t.pos.y - 4); ctx.lineTo(t.pos.x - 4, t.pos.y + 4); ctx.stroke();
     }
-    // Each link is drawn as two halves, each coloured by whether its own end is connected to the HQ
-    const linked = new Set();
-    ctx.lineWidth = 5;
-    for (const [a, b] of this.roadLinks()) {
+    // Roads: a dark shoulder, the road surface, then a faint dashed centre line.
+    // Each link is drawn as two halves, each coloured by whether its own end is connected to the HQ.
+    const links = this.roadLinks(), linked = new Set();
+    ctx.strokeStyle = 'rgba(10,9,6,0.55)'; ctx.lineWidth = 8.5;
+    ctx.beginPath();
+    for (const [a, b] of links) { ctx.moveTo(a.pos.x, a.pos.y); ctx.lineTo(b.pos.x, b.pos.y); }
+    ctx.stroke();
+    ctx.lineWidth = 5.5;
+    for (const [a, b] of links) {
       const mx = (a.pos.x + b.pos.x) / 2, my = (a.pos.y + b.pos.y) / 2;
       for (const t of [a, b]) {
         ctx.strokeStyle = color(t);
@@ -196,8 +309,14 @@ DD.Render = class {
         linked.add(t);
       }
     }
+    ctx.strokeStyle = 'rgba(60,46,24,0.55)'; ctx.lineWidth = 0.9; ctx.lineCap = 'butt'; ctx.setLineDash([3, 3.5]);
+    ctx.beginPath();
+    for (const [a, b] of links) { ctx.moveTo(a.pos.x, a.pos.y); ctx.lineTo(b.pos.x, b.pos.y); }
+    ctx.stroke();
+    ctx.setLineDash([]); ctx.lineCap = 'round';
     for (const t of g.map.tiles) { // a lone road tile with no neighbours
       if (!t.road || linked.has(t)) continue;
+      ctx.fillStyle = 'rgba(10,9,6,0.55)'; ctx.beginPath(); ctx.arc(t.pos.x, t.pos.y, 5, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = color(t); ctx.beginPath(); ctx.arc(t.pos.x, t.pos.y, 3.5, 0, Math.PI * 2); ctx.fill();
     }
     // Towers: a thin feed line to the network tile that supplies them
@@ -243,22 +362,35 @@ DD.Render = class {
     this.hexPath(ctx, h.x, h.y, 15); ctx.fill(); ctx.stroke();
     this.star(ctx, h.x, h.y, 8, 3.5, '#9ad1ff');
 
-    for (const s of g.map.sites) {
+    for (const [si, s] of g.map.sites.entries()) {
       const def = DD.SITES[s.type];
       const { x, y } = s;
-      if (s.kind === 'civ') {
+      const state = DD.Vfx ? DD.Vfx.siteState(s) : null;
+      if (this.nightK > 0 && s.kind === 'civ' && !s.destroyed) { // lights still on in town
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = `rgba(255,190,110,${(0.12 * this.nightK).toFixed(3)})`;
+        ctx.beginPath(); ctx.arc(x, y, 20, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+      if (state === 'rubble') this.drawRubble(ctx, x, y, si, s.kind === 'strat');
+      if (s.kind === 'civ' && state === 'rubble') {
+        // a fallen town is just its rubble (evacuated ones keep the grey house with an E)
+      } else if (s.kind === 'civ') {
         const dead = s.destroyed;
-        ctx.fillStyle = dead ? '#2a2522' : '#e9eef5';
+        ctx.fillStyle = dead ? '#2a2522' : state === 'burning' ? '#b9b2a8' : state === 'smoking' ? '#d5d6d6' : '#e9eef5';
         ctx.strokeStyle = dead ? '#4a3f38' : '#5fa8ff';
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(x - 11, y + 9); ctx.lineTo(x - 11, y - 2); ctx.lineTo(x, y - 12); ctx.lineTo(x + 11, y - 2); ctx.lineTo(x + 11, y + 9); ctx.closePath();
         ctx.fill(); ctx.stroke();
+        if (state) this.drawScorch(ctx, x, y, si, state);
         ctx.fillStyle = dead ? '#6b5b50' : '#14324f';
         ctx.font = 'bold 11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillText(dead ? (s.evacuated ? 'E' : 'x') : def.icon, x, y + 2);
+        if (state === 'burning') this.drawFlames(ctx, x, y, si, 3);
         if (!dead) this.bar(ctx, x, y + 13, 24, s.hp / s.maxHp, s.hp / s.maxHp > 0.4 ? '#5fd1ff' : '#ff6060');
       } else {
+        if (state === 'rubble') ctx.globalAlpha = 0.8;
         const on = g.stratActive(s);
         const col = s.disabled ? '#5a5a5a' : on ? '#ffc247' : '#8b7a52';
         ctx.fillStyle = '#1e1a10'; ctx.strokeStyle = col; ctx.lineWidth = 2;
@@ -267,11 +399,60 @@ DD.Render = class {
         ctx.fillStyle = col;
         ctx.font = 'bold 11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillText(def.icon, x, y + 1);
+        ctx.globalAlpha = 1;
+        if (state === 'smoking' || state === 'burning') this.drawScorch(ctx, x, y, si, state);
+        if (state === 'burning') this.drawFlames(ctx, x, y, si, 2);
         if (!on && !s.disabled) { ctx.fillStyle = '#ffc247'; ctx.font = '9px system-ui, sans-serif'; ctx.fillText(s.offlineWaves > 0 ? 'OFFLINE' : 'no road', x, y - 18); }
         if (s.disabled) { ctx.fillStyle = '#ff7a7a'; ctx.font = '9px system-ui, sans-serif'; ctx.fillText(s.destroyed ? 'DISMANTLED' : 'DISABLED', x, y - 18); }
         else this.bar(ctx, x, y + 15, 24, s.hp / s.maxHp, '#ffc247');
       }
     }
+  }
+
+  // Site damage looks. Offsets come from a hash of the site's index, so they never jump around.
+  hash(i, k) { const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); }
+
+  drawRubble(ctx, x, y, si, under) {
+    ctx.fillStyle = 'rgba(14,11,9,0.75)';
+    ctx.beginPath(); ctx.ellipse(x, y + 2, 15, 11, 0, 0, Math.PI * 2); ctx.fill();
+    const cols = ['#4a443d', '#5d564d', '#37322d', '#6b5b50'];
+    for (let i = 0; i < (under ? 6 : 9); i++) {
+      const a = this.hash(si, i) * Math.PI * 2, r = this.hash(si, i + 20) * 10, w = 2.5 + this.hash(si, i + 40) * 4;
+      const cx = x + Math.cos(a) * r, cy = y + 2 + Math.sin(a) * r * 0.75;
+      ctx.fillStyle = cols[i % cols.length];
+      ctx.beginPath(); ctx.moveTo(cx - w / 2, cy + w / 3); ctx.lineTo(cx - w / 5, cy - w / 2); ctx.lineTo(cx + w / 2, cy - w / 4); ctx.lineTo(cx + w / 3, cy + w / 2); ctx.closePath(); ctx.fill();
+    }
+    if (!under) { // a broken wall corner still standing
+      ctx.strokeStyle = '#7a6a5c'; ctx.lineWidth = 2; ctx.lineCap = 'butt';
+      ctx.beginPath(); ctx.moveTo(x - 9, y - 1); ctx.lineTo(x - 9, y + 7); ctx.lineTo(x - 2, y + 7); ctx.stroke();
+      ctx.lineCap = 'round';
+    }
+  }
+
+  drawScorch(ctx, x, y, si, state) {
+    ctx.fillStyle = state === 'burning' ? 'rgba(25,18,12,0.55)' : 'rgba(25,18,12,0.35)';
+    for (let i = 0; i < (state === 'burning' ? 3 : 2); i++) {
+      const dx = (this.hash(si, i + 60) - 0.5) * 14, dy = (this.hash(si, i + 70) - 0.5) * 12;
+      ctx.beginPath(); ctx.arc(x + dx, y + dy, 2.5 + this.hash(si, i + 80) * 2.5, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  drawFlames(ctx, x, y, si, n) {
+    const clk = this.fxClock, low = this.lowFx();
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = 'rgba(255,120,40,0.16)';
+    ctx.beginPath(); ctx.arc(x, y, 14, 0, Math.PI * 2); ctx.fill();
+    for (let i = 0; i < n; i++) {
+      const fx = x + (this.hash(si, i + 90) - 0.5) * 14, fy = y + (this.hash(si, i + 95) - 0.5) * 8;
+      const fl = low ? 0 : Math.sin(clk * 13 + i * 2.1 + si) * 0.5 + Math.sin(clk * 23 + i) * 0.3;
+      const h = 6 + fl * 2, w = 3 + fl * 0.4;
+      ctx.fillStyle = 'rgba(255,110,30,0.85)';
+      ctx.beginPath(); ctx.moveTo(fx - w, fy + 2); ctx.quadraticCurveTo(fx - w, fy - h * 0.5, fx + fl, fy - h); ctx.quadraticCurveTo(fx + w, fy - h * 0.5, fx + w, fy + 2); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(255,220,120,0.9)';
+      ctx.beginPath(); ctx.moveTo(fx - w * 0.5, fy + 2); ctx.quadraticCurveTo(fx - w * 0.5, fy - h * 0.25, fx + fl * 0.5, fy - h * 0.6); ctx.quadraticCurveTo(fx + w * 0.5, fy - h * 0.25, fx + w * 0.5, fy + 2); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
   }
 
   star(ctx, x, y, r1, r2, color) {
@@ -302,10 +483,18 @@ DD.Render = class {
       }
       // laser beam
       if (t.beamTarget && !t.beamTarget.dead && t.supplied) {
-        const d = t.beamTarget;
-        ctx.strokeStyle = 'rgba(120,220,255,0.35)'; ctx.lineWidth = 5;
-        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(d.x, d.y); ctx.stroke();
-        ctx.strokeStyle = '#dff6ff'; ctx.lineWidth = 1.5; ctx.stroke();
+        const d = t.beamTarget, fl = this.lowFx() ? 1 : 0.85 + Math.random() * 0.3;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(d.x, d.y);
+        ctx.strokeStyle = 'rgba(80,190,255,0.16)'; ctx.lineWidth = 9 * fl; ctx.stroke();
+        ctx.strokeStyle = 'rgba(120,220,255,0.35)'; ctx.lineWidth = 4 * fl; ctx.stroke();
+        ctx.strokeStyle = '#effbff'; ctx.lineWidth = 1.4; ctx.stroke();
+        ctx.fillStyle = 'rgba(150,225,255,0.4)';
+        ctx.beginPath(); ctx.arc(d.x, d.y, 6 * fl, 0, Math.PI * 2); ctx.fill(); // burn point on the drone
+        ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(d.x, d.y, 1.8, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
       }
       if (t.wrecked) { // charred wreck waiting for engineers
         ctx.fillStyle = '#16120f'; ctx.strokeStyle = sel ? '#ffffff' : '#5a4a3e'; ctx.lineWidth = 2;
@@ -453,7 +642,8 @@ DD.Render = class {
   }
 
   drawDrones(ctx) {
-    const g = this.g;
+    const g = this.g, nk = this.nightK || 0, clk = this.fxClock;
+    const phase = this.dronePhase || (this.dronePhase = new WeakMap());
     for (const d of g.drones) {
       const def = d.def;
       const size = def.boss ? 18 : def.miniBoss ? 13 : def.ai === 'siege' ? 14 : def.size === 'heavy' ? 10 : def.size === 'medium' ? 8 : 6;
@@ -494,6 +684,22 @@ DD.Render = class {
         ctx.beginPath(); ctx.moveTo(size * 0.2, -size * 1.3); ctx.lineTo(size * 0.6, -size * 1.3); ctx.lineTo(size * 0.6, size * 1.3); ctx.lineTo(size * 0.2, size * 1.3); ctx.closePath(); ctx.fill();
         ctx.beginPath(); ctx.moveTo(-size, -size * 0.6); ctx.lineTo(-size * 0.7, -size * 0.6); ctx.lineTo(-size * 0.7, size * 0.6); ctx.lineTo(-size, size * 0.6); ctx.closePath(); ctx.fill();
       }
+      if (nk > 0) { // night: red light on the left tip, green on the right, white strobe at the tail
+        let ph = phase.get(d);
+        if (ph === undefined) { ph = Math.random(); phase.set(d, ph); }
+        const span = def.frame === 'rotor' ? size : (d.type === 'lance' || d.type === 'mimic') ? size : size * 1.3;
+        const tipX = def.frame === 'rotor' ? 0 : (d.type === 'lance' || d.type === 'mimic') ? -size : size * 0.4;
+        const strobe = ((clk * 1.1 + ph) % 1) < 0.1;
+        ctx.globalCompositeOperation = 'lighter';
+        const light = (lx, ly, rgb, on) => {
+          ctx.fillStyle = `rgba(${rgb},${(0.3 * nk * on).toFixed(3)})`; ctx.beginPath(); ctx.arc(lx, ly, 3.4, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = `rgba(${rgb},${(0.95 * nk * on).toFixed(3)})`; ctx.beginPath(); ctx.arc(lx, ly, 1.2, 0, Math.PI * 2); ctx.fill();
+        };
+        light(tipX, -span, '255,70,70', 1);
+        light(tipX, span, '80,255,120', 1);
+        if (strobe) light(-size * 1.05, 0, '255,255,255', 1);
+        ctx.globalCompositeOperation = 'source-over';
+      }
       ctx.restore();
       if (d.hp < d.maxHp) this.bar(ctx, d.x, d.y - size - 7, def.boss ? 40 : def.miniBoss ? 28 : 16, d.hp / d.maxHp, '#ff5a5a');
       if (d.type === 'termite' && d.hovering) {
@@ -505,15 +711,24 @@ DD.Render = class {
 
   drawProjectiles(ctx) {
     const g = this.g;
+    const smoky = DD.Vfx && !this.lowFx(); // with full effects, missiles leave real smoke (vfx.js), so the line stays faint
     for (const p of g.projectiles) {
-      ctx.strokeStyle = p.kind === 'missile' ? 'rgba(255,240,220,0.5)' : 'rgba(160,255,140,0.5)';
+      const missile = p.kind === 'missile';
+      ctx.strokeStyle = missile ? `rgba(255,240,220,${smoky ? 0.22 : 0.5})` : 'rgba(160,255,140,0.5)';
       ctx.lineWidth = 2;
       ctx.beginPath();
       p.trail.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
       ctx.lineTo(p.x, p.y);
       ctx.stroke();
-      ctx.fillStyle = p.kind === 'missile' ? '#ffffff' : '#a6ff8c';
-      ctx.beginPath(); ctx.arc(p.x, p.y, p.kind === 'missile' ? 2.5 : 3, 0, Math.PI * 2); ctx.fill();
+      if (missile) { // rocket motor glow just behind the nose
+        const a = p.angle || 0, fl = 0.8 + Math.random() * 0.4;
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = 'rgba(255,160,70,0.55)';
+        ctx.beginPath(); ctx.arc(p.x - Math.cos(a) * 3, p.y - Math.sin(a) * 3, 3.6 * fl, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+      ctx.fillStyle = missile ? '#ffffff' : '#a6ff8c';
+      ctx.beginPath(); ctx.arc(p.x, p.y, missile ? 2.2 : 3, 0, Math.PI * 2); ctx.fill();
     }
     for (const j of g.jets) {
       ctx.save();
@@ -537,21 +752,49 @@ DD.Render = class {
         const dx = e.x2 - e.x1, dy = e.y2 - e.y1, d = Math.hypot(dx, dy) || 1;
         const hx = e.x1 + dx * p, hy = e.y1 + dy * p;
         const tx = hx - dx / d * Math.min(len, d * p), ty = hy - dy / d * Math.min(len, d * p);
-        ctx.strokeStyle = e.color; ctx.lineWidth = 2; ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(hx, hy); ctx.stroke();
+        ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(hx, hy);
+        ctx.strokeStyle = 'rgba(255,200,120,0.25)'; ctx.lineWidth = 4.5; ctx.stroke();
+        ctx.strokeStyle = e.color; ctx.lineWidth = 2; ctx.stroke();
         ctx.lineCap = 'butt';
       } else if (e.kind === 'tracer') {
-        ctx.strokeStyle = e.color; ctx.globalAlpha = a; ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.moveTo(e.x1, e.y1); ctx.lineTo(e.x2, e.y2); ctx.stroke();
-        ctx.globalAlpha = 1;
+        if (e.max < 0.1) { // gunfire: a short glowing round racing from the barrel to the drone
+          const p = 1 - a, dx = e.x2 - e.x1, dy = e.y2 - e.y1, d = Math.hypot(dx, dy) || 1;
+          const hp = Math.min(1, 0.15 + p), hx = e.x1 + dx * hp, hy = e.y1 + dy * hp;
+          const len = Math.min(16, d * hp), tx = hx - dx / d * len, ty = hy - dy / d * len;
+          ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(hx, hy);
+          ctx.strokeStyle = e.color; ctx.globalAlpha = 0.3; ctx.lineWidth = 3.5; ctx.stroke();
+          ctx.globalAlpha = 1; ctx.lineWidth = 1.3; ctx.stroke();
+          ctx.fillStyle = '#fffbe8'; ctx.beginPath(); ctx.arc(hx, hy, 1, 0, Math.PI * 2); ctx.fill();
+          ctx.lineCap = 'butt';
+        } else { // long links (hijack, jet strafing): a fading line with a soft glow
+          ctx.beginPath(); ctx.moveTo(e.x1, e.y1); ctx.lineTo(e.x2, e.y2);
+          ctx.strokeStyle = e.color; ctx.globalAlpha = a * 0.3; ctx.lineWidth = 3.5; ctx.stroke();
+          ctx.globalAlpha = a; ctx.lineWidth = 1; ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
       } else if (e.kind === 'burst') {
-        ctx.fillStyle = e.color; ctx.globalAlpha = a * 0.5;
-        ctx.beginPath(); ctx.arc(e.x, e.y, e.r * (1.2 - a * 0.4), 0, Math.PI * 2); ctx.fill();
-        ctx.globalAlpha = 1;
-      } else if (e.kind === 'boom') {
+        if (e.color === '#ffcf7a') { // flak: a hot flash, then the shell's splash area as a dark cloud (smoke lingers in vfx.js)
+          ctx.fillStyle = `rgba(40,34,30,${(a * 0.35).toFixed(3)})`;
+          ctx.beginPath(); ctx.arc(e.x, e.y, e.r * (1.15 - a * 0.3), 0, Math.PI * 2); ctx.fill();
+          ctx.save(); ctx.globalCompositeOperation = 'lighter';
+          ctx.fillStyle = `rgba(255,190,110,${(a * a * 0.8).toFixed(3)})`;
+          ctx.beginPath(); ctx.arc(e.x, e.y, e.r * 0.4 * (1.3 - a * 0.3), 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        } else {
+          ctx.fillStyle = e.color; ctx.globalAlpha = a * 0.5;
+          ctx.beginPath(); ctx.arc(e.x, e.y, e.r * (1.2 - a * 0.4), 0, Math.PI * 2); ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+      } else if (e.kind === 'boom') { // fireball: orange body, white-hot core that fades first
         const r = e.r * (1.3 - a * 0.6);
-        ctx.fillStyle = `rgba(255,${Math.round(120 + 100 * a)},60,${a * 0.8})`;
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = `rgba(255,${Math.round(110 + 100 * a)},50,${(a * 0.7).toFixed(3)})`;
         ctx.beginPath(); ctx.arc(e.x, e.y, r, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = `rgba(255,240,205,${(a * a * 0.85).toFixed(3)})`;
+        ctx.beginPath(); ctx.arc(e.x, e.y, r * 0.45, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
       } else if (e.kind === 'ring') {
         ctx.strokeStyle = e.color; ctx.globalAlpha = a; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(e.x, e.y, e.r * (1.5 - a * 0.5), 0, Math.PI * 2); ctx.stroke();
