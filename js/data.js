@@ -37,7 +37,7 @@ DD.CONFIG = {
   postWaveRepair: 0.25,      // towers recover this share of max HP after each wave (Engineer Posts do the rest)
   wreckScrap: 0.1,           // clearing a wreck refunds this share of what was invested
   depotUpgrades: [                                               // Supply Depot tiers: each adds supply to every working Field Depot, while the Supply Depot is connected
-    { name: 'Extra warehouses', cost: 200, perField: 1 }, // perField: extra supply for every working Field Depot
+    { name: 'Extra warehouses', cost: 120, perField: 1 }, // perField: extra supply for every working Field Depot
     { name: 'Truck fleet',      cost: 350, perField: 1 },
     { name: 'Rail spur',        cost: 550, perField: 1 },
   ],
