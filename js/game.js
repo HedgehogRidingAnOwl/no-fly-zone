@@ -143,7 +143,11 @@ DD.Game = class {
   ta(tbl, type) { return (tbl.all ?? 0) + (tbl[type] ?? 0); }
   towerCost(type) {
     let base = DD.TOWERS[type].cost;
-    if (DD.TOWERS[type].kind === 'depot') base += DD.CONFIG.fieldDepot.costStep * this.towers.filter(t => t.type === type).length;
+    if (DD.TOWERS[type].kind === 'depot') { // cheap for the first few, then each one 1.5x the last
+      const F = DD.CONFIG.fieldDepot, n = this.towers.filter(t => t.type === type).length;
+      base += F.costStep * Math.min(n, F.cheap - 1);
+      for (let i = F.cheap; i <= n; i++) base *= F.rampMul; // repeated multiply, not Math.pow: same result in every browser
+    }
     return Math.max(5, Math.round(base * this.tm(this.rm.costMul, type) / 5) * 5);
   }
   towerSupply(type) { return DD.TOWERS[type].supply ? Math.max(1, DD.TOWERS[type].supply + this.ta(this.rm.supplyAdd, type)) : 0; }
@@ -530,12 +534,13 @@ DD.Game = class {
       const type = rng.weighted(weights);
       const def = DD.DRONES[type];
       const have = counts[type] || 0;
-      if ((def.max && have >= def.max) || def.cost > budget) { delete weights[type]; continue; }
+      const cap = def.max ? def.max + (def.maxGrow ? Math.floor(Math.max(0, w - def.unlock) / def.maxGrow) : 0) : 0; // ability drones come in bigger numbers later
+      if ((cap && have >= cap) || def.cost > budget) { delete weights[type]; continue; }
       const L = Math.max(0, w - DD.CONFIG.lateFrom);
       let n = type === 'hornet' ? (w < 4 ? rng.int(2, DD.CONFIG.earlySwarmMax) : rng.int(4, 8) + Math.floor(L * DD.CONFIG.lateSwarmGrowth))
         : type === 'mimic' ? rng.int(2, 3) : rng.int(1, w >= 10 ? 3 : 2) + Math.floor(L * DD.CONFIG.lateGroupGrowth);
       n = Math.min(n, Math.floor(budget / def.cost));
-      if (def.max) n = Math.min(n, def.max - have);
+      if (cap) n = Math.min(n, cap - have);
       if (n <= 0) { delete weights[type]; continue; }
       groups.push({ type, n });
       counts[type] = have + n;
@@ -646,7 +651,8 @@ DD.Game = class {
   }
 
   spawnDrone(type, x, y) {
-    const d = DD.Drones.create(this, type, x, y, this.curHpMul);
+    const C = DD.CONFIG, special = DD.DRONES[type].special && this.wave > C.specialHpFrom ? 1 + C.specialHpPerWave * (this.wave - C.specialHpFrom) : 1;
+    const d = DD.Drones.create(this, type, x, y, this.curHpMul * special);
     this.drones.push(d);
     return d;
   }

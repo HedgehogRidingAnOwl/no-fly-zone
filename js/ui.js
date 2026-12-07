@@ -983,7 +983,7 @@ DD.UI = class {
         <li>Base cap: <b>${C.baseSupply}</b>.</li>
         <li><b>Connect the Supply Depot:</b> +${C.depotSupply}.</li>
         <li><b>Upgrade the Supply Depot</b> (click it): ${C.depotUpgrades.map(t => t.cost).join(' / ')}. Each tier gives every Field Depot +${C.depotUpgrades[0].perField} supply, so it's only worth it once you have a few. It only counts while the Supply Depot is connected and not disabled, so protect it.</li>
-        <li><b>Place Field Depots</b> (Build panel): +${C.fieldDepot.supply} supply each while they touch a connected road. The first costs ${DD.TOWERS.fielddepot.cost}, each one after costs ${C.fieldDepot.costStep} more. Drones can destroy them, so keep them covered.</li>
+        <li><b>Place Field Depots</b> (Build panel): +${C.fieldDepot.supply} supply each while they touch a connected road. The first ${C.fieldDepot.cheap} cost ${DD.TOWERS.fielddepot.cost} to ${DD.TOWERS.fielddepot.cost + C.fieldDepot.costStep * (C.fieldDepot.cheap - 1)}; after that each one costs ${C.fieldDepot.rampMul}x the last. Drones can destroy them, so keep them covered.</li>
         <li>Some events also give supply.</li>
       </ul>
       <h3>Sites</h3>
@@ -1048,7 +1048,7 @@ DD.UI = class {
     return `<p class="lead"><b>Armor</b> comes off every bullet, shell and missile hit (never more than ${Math.round((1 - DD.CONFIG.armorMinShare) * 100)}% of it), so fast small-caliber guns struggle against armored drones. Lasers and flak clouds ignore armor.</p>
       <p class="lead">Drones fly over everything and don't follow a path. Each type picks its own target and its own way there. <b>Rotorcraft</b> turn on the spot and can hover. <b>Fixed-wing</b> drones swing wide and circle back.</p>
       ${cards}
-      <p class="muted">Speed is in hexes per second. Waves get bigger every round, and from wave ${DD.CONFIG.hpScaleFromWave} drones gain ${Math.round(DD.CONFIG.hpScalePerWave * 100)}% HP per wave (twice that from wave ${DD.CONFIG.hpScaleLateWave}).</p>`;
+      <p class="muted">Speed is in hexes per second. Waves get bigger every round, and from wave ${DD.CONFIG.hpScaleFromWave} drones gain ${Math.round(DD.CONFIG.hpScalePerWave * 100)}% HP per wave (twice that from wave ${DD.CONFIG.hpScaleLateWave}). Ability drones (Cicada, Viper, Moth, Wraith, Tick, Salamander) get another ${Math.round(DD.CONFIG.specialHpPerWave * 100)}% HP per wave from wave ${DD.CONFIG.specialHpFrom}, and more of them show up per wave as the run goes on.</p>`;
   }
 
   manual_supports() {
